@@ -1,0 +1,65 @@
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Any
+from models import RawIngestionItem
+from processing.cleaner import clean_text
+from processing.deduplicator import canonicalize_url
+
+
+@dataclass
+class IntegratedRecord:
+    record_id: str
+    watch_id: str
+    goal: str
+    topics: list[str]
+    keywords: list[str]
+    content_hash: str
+    source_name: str
+    source_type: str
+    source_url: str | None
+    collected_at: datetime
+    title: str
+    body: str
+    full_text: str
+    published_at: datetime | None
+    competitor: str | None
+    price: float | None
+    currency: str | None
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+def integrate_item(
+    item: RawIngestionItem,
+    content_hash: str,
+    sequence_index: int,
+) -> IntegratedRecord:
+    clean_title = clean_text(item.raw_payload.title)
+    clean_body = clean_text(item.raw_payload.body)
+    full_text = f"{clean_title}. {clean_body}".strip(". ")
+
+    competitor = item.raw_payload.competitor
+    if not competitor and "competitor" in item.raw_payload.extra:
+        competitor = str(item.raw_payload.extra["competitor"])
+
+    record_id = f"{item.watch_id}_{sequence_index:05d}_{content_hash[:8]}"
+
+    return IntegratedRecord(
+        record_id=record_id,
+        watch_id=item.watch_id,
+        goal=item.goal,
+        topics=item.topics,
+        keywords=item.keywords,
+        content_hash=content_hash,
+        source_name=item.source.name,
+        source_type=item.source.type,
+        source_url=canonicalize_url(item.source.url),
+        collected_at=item.source.collected_at,
+        title=clean_title,
+        body=clean_body,
+        full_text=full_text,
+        published_at=item.raw_payload.published_at,
+        competitor=competitor,
+        price=item.raw_payload.price,
+        currency=item.raw_payload.currency,
+        extra=item.raw_payload.extra,
+    )

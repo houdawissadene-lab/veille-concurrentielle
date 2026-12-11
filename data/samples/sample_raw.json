@@ -1,0 +1,59 @@
+[
+  {
+    "watch_id": "watch_ci_01",
+    "goal": "Monitor competitors and find opportunities",
+    "topics": ["Product Innovation", "Pricing Strategy", "Market Trends"],
+    "keywords": ["AI", "cloud", "pricing", "features"],
+    "source": {
+      "name": "TechNews Portal",
+      "type": "news",
+      "url": "https://example.com/competitor-a-cloud-ai",
+      "collected_at": "2026-12-10T09:00:00Z"
+    },
+    "raw_payload": {
+      "title": "Competitor A launches new cloud AI pricing tier",
+      "body": "<p>Competitor A introduced new AI features on its cloud platform at $49/month.</p>",
+      "published_at": "2026-12-09T14:30:00Z",
+      "competitor": "Competitor A",
+      "price": 49.0,
+      "currency": "USD"
+    }
+  },
+  {
+    "watch_id": "watch_ci_01",
+    "goal": "Monitor competitors and find opportunities",
+    "topics": ["Product Innovation", "Pricing Strategy", "Market Trends"],
+    "keywords": ["AI", "cloud", "pricing", "features"],
+    "source": {
+      "name": "TechNews Portal",
+      "type": "news",
+      "url": "https://example.com/competitor-a-cloud-ai#dup",
+      "collected_at": "2026-12-10T09:05:00Z"
+    },
+    "raw_payload": {
+      "title": "Competitor A launches new cloud AI pricing tier",
+      "body": "<p>Competitor A introduced new AI features on its cloud platform at $49/month.</p>",
+      "published_at": "2026-12-09T14:30:00Z",
+      "competitor": "Competitor A",
+      "price": 49.0,
+      "currency": "USD"
+    }
+  },
+  {
+    "watch_id": "watch_ci_01",
+    "goal": "Monitor competitors and find opportunities",
+    "topics": ["Product Innovation", "Pricing Strategy", "Market Trends"],
+    "keywords": ["AI", "cloud", "pricing", "features"],
+    "source": {
+      "name": "Local Lifestyle Blog",
+      "type": "blog",
+      "url": "https://example.com/coffee-guide",
+      "collected_at": "2026-12-10T10:15:00Z"
+    },
+    "raw_payload": {
+      "title": "Best pour-over coffee recipes for winter",
+      "body": "<p>Water temperature and grind size make a big difference in morning coffee.</p>",
+      "published_at": "2026-12-08T07:30:00Z"
+    }
+  }
+]
