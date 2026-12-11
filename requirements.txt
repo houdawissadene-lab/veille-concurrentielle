@@ -1,3 +1,5 @@
 feedparser
 streamlit
 pytest
+requests
+beautifulsoup4
