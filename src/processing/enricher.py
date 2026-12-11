@@ -1,6 +1,6 @@
 import re
 from datetime import datetime, timezone
-from models import ProcessedBundle
+from common.models import ProcessedBundle
 from processing.classifier import ClassificationResult
 from processing.integrator import IntegratedRecord
 
