@@ -1,0 +1,20 @@
+[
+  {
+    "record_id": "watch_generic_01_00001_844690cb",
+    "watch_id": "watch_generic_01",
+    "content_hash": "844690cb25138afc615a4e2e9e9a51ba862804cf8da64e31ed30f22ddcc12678",
+    "primary_topic": "Topic Alpha",
+    "price": 120.0,
+    "currency": "EUR",
+    "snapshot_at": "2026-12-12T00:01:28.829876+00:00"
+  },
+  {
+    "record_id": "watch_generic_01_00003_1958025a",
+    "watch_id": "watch_generic_01",
+    "content_hash": "1958025aa77f691eb2958b0a173c2ac93028791cd63912a128c8330ecc4f64ef",
+    "primary_topic": "Uncategorized",
+    "price": null,
+    "currency": null,
+    "snapshot_at": "2026-12-12T00:01:28.834837+00:00"
+  }
+]

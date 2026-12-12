@@ -1,0 +1,70 @@
+[
+  {
+    "_id": "watch_generic_01_00001_844690cb",
+    "record_id": "watch_generic_01_00001_844690cb",
+    "watch_id": "watch_generic_01",
+    "goal": "Generic monitoring watch across sources",
+    "source_name": "Source Stream A",
+    "source_type": "feed",
+    "source_url": "https://example.org/items/item-101",
+    "title": "Topic Alpha update with signal_one",
+    "clean_text": "Topic Alpha update with signal_one. Status update reporting metric_x at 25 units and a reference cost of 120 EUR",
+    "summary": "Topic Alpha update with signal_one. Status update reporting metric_x at 25 units and a reference cost of 120 EUR",
+    "competitor": "Entity One",
+    "topics": [
+      "Topic Alpha",
+      "Topic Beta",
+      "Topic Gamma"
+    ],
+    "primary_topic": "Topic Alpha",
+    "topic_scores": {
+      "Topic Alpha": 8,
+      "Topic Beta": 2,
+      "Topic Gamma": 2
+    },
+    "keywords_found": [
+      "signal_one",
+      "metric_x",
+      "update"
+    ],
+    "extracted_prices": [
+      "120 EUR"
+    ],
+    "price": 120.0,
+    "currency": "EUR",
+    "published_at": "2026-12-11T08:30:00+00:00",
+    "collected_at": "2026-12-11T09:00:00+00:00",
+    "processed_at": "2026-12-12T00:01:28.829841+00:00",
+    "content_hash": "844690cb25138afc615a4e2e9e9a51ba862804cf8da64e31ed30f22ddcc12678",
+    "recorded_at": "2026-12-11T08:30:00+00:00"
+  },
+  {
+    "_id": "watch_generic_01_00003_1958025a",
+    "record_id": "watch_generic_01_00003_1958025a",
+    "watch_id": "watch_generic_01",
+    "goal": "Generic monitoring watch across sources",
+    "source_name": "Source Stream B",
+    "source_type": "note",
+    "source_url": "https://example.org/items/item-102",
+    "title": "General memo without matching terms",
+    "clean_text": "General memo without matching terms. Routine note containing unrelated details and no tracked indicators",
+    "summary": "General memo without matching terms. Routine note containing unrelated details and no tracked indicators",
+    "competitor": null,
+    "topics": [
+      "Uncategorized"
+    ],
+    "primary_topic": "Uncategorized",
+    "topic_scores": {
+      "Uncategorized": 0
+    },
+    "keywords_found": [],
+    "extracted_prices": [],
+    "price": null,
+    "currency": null,
+    "published_at": "2026-12-11T09:45:00+00:00",
+    "collected_at": "2026-12-11T10:00:00+00:00",
+    "processed_at": "2026-12-12T00:01:28.834801+00:00",
+    "content_hash": "1958025aa77f691eb2958b0a173c2ac93028791cd63912a128c8330ecc4f64ef",
+    "recorded_at": "2026-12-11T09:45:00+00:00"
+  }
+]

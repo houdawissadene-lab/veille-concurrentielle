@@ -1,70 +1,75 @@
 [
   {
-    "record_id": "watch_ci_01_00001_ef9b5fa2",
-    "watch_id": "watch_ci_01",
-    "content_hash": "ef9b5fa2e57325db8efdb2e41ab2281a36acf3ca3f85eae7ca4366816ad4de98",
-    "processed_at": "2026-12-11T23:34:59.641786Z",
+    "record_id": "watch_generic_01_00001_844690cb",
+    "watch_id": "watch_generic_01",
+    "content_hash": "844690cb25138afc615a4e2e9e9a51ba862804cf8da64e31ed30f22ddcc12678",
+    "processed_at": "2026-12-12T00:01:28.829841Z",
     "document_record": {
-      "record_id": "watch_ci_01_00001_ef9b5fa2",
-      "watch_id": "watch_ci_01",
-      "goal": "Monitor competitors and find opportunities",
-      "source_name": "TechNews Portal",
-      "source_type": "news",
-      "source_url": "https://example.com/competitor-a-cloud-ai",
-      "title": "Competitor A launches new cloud AI pricing tier",
-      "clean_text": "Competitor A launches new cloud AI pricing tier. Competitor A introduced new AI features on its cloud platform at $49/month",
-      "summary": "Competitor A launches new cloud AI pricing tier. Competitor A introduced new AI features on its cloud platform at $49/month",
-      "competitor": "Competitor A",
+      "record_id": "watch_generic_01_00001_844690cb",
+      "watch_id": "watch_generic_01",
+      "goal": "Generic monitoring watch across sources",
+      "source_name": "Source Stream A",
+      "source_type": "feed",
+      "source_url": "https://example.org/items/item-101",
+      "title": "Topic Alpha update with signal_one",
+      "clean_text": "Topic Alpha update with signal_one. Status update reporting metric_x at 25 units and a reference cost of 120 EUR",
+      "summary": "Topic Alpha update with signal_one. Status update reporting metric_x at 25 units and a reference cost of 120 EUR",
+      "competitor": "Entity One",
       "topics": [
-        "Pricing Strategy"
+        "Topic Alpha",
+        "Topic Beta",
+        "Topic Gamma"
       ],
-      "primary_topic": "Pricing Strategy",
+      "primary_topic": "Topic Alpha",
       "topic_scores": {
-        "Pricing Strategy": 4
+        "Topic Alpha": 8,
+        "Topic Beta": 2,
+        "Topic Gamma": 2
       },
       "keywords_found": [
-        "AI",
-        "cloud",
-        "pricing",
-        "features"
+        "signal_one",
+        "metric_x",
+        "update"
       ],
       "extracted_prices": [
-        "$49"
+        "120 EUR"
       ],
-      "price": 49.0,
-      "currency": "USD",
-      "published_at": "2026-12-09T14:30:00+00:00",
-      "collected_at": "2026-12-10T09:00:00+00:00",
-      "processed_at": "2026-12-11T23:34:59.641786+00:00"
+      "price": 120.0,
+      "currency": "EUR",
+      "published_at": "2026-12-11T08:30:00+00:00",
+      "collected_at": "2026-12-11T09:00:00+00:00",
+      "processed_at": "2026-12-12T00:01:28.829841+00:00"
     },
-    "source_name": "TechNews Portal",
-    "source_type": "news",
-    "source_url": "https://example.com/competitor-a-cloud-ai",
-    "competitor": "Competitor A",
-    "primary_topic": "Pricing Strategy",
+    "source_name": "Source Stream A",
+    "source_type": "feed",
+    "source_url": "https://example.org/items/item-101",
+    "competitor": "Entity One",
+    "primary_topic": "Topic Alpha",
     "topics": [
-      "Pricing Strategy"
+      "Topic Alpha",
+      "Topic Beta",
+      "Topic Gamma"
     ],
-    "price": 49.0,
-    "currency": "USD",
-    "published_at": "2026-12-09T14:30:00Z",
-    "recorded_at": "2026-12-09T14:30:00Z"
+    "price": 120.0,
+    "currency": "EUR",
+    "published_at": "2026-12-11T08:30:00Z",
+    "recorded_at": "2026-12-11T08:30:00Z"
   },
   {
-    "record_id": "watch_ci_01_00003_086f3211",
-    "watch_id": "watch_ci_01",
-    "content_hash": "086f3211f311b260198ebbf9c08b738913e68503c268b9a2b9d907f5bc1f6015",
-    "processed_at": "2026-12-11T23:34:59.644560Z",
+    "record_id": "watch_generic_01_00003_1958025a",
+    "watch_id": "watch_generic_01",
+    "content_hash": "1958025aa77f691eb2958b0a173c2ac93028791cd63912a128c8330ecc4f64ef",
+    "processed_at": "2026-12-12T00:01:28.834801Z",
     "document_record": {
-      "record_id": "watch_ci_01_00003_086f3211",
-      "watch_id": "watch_ci_01",
-      "goal": "Monitor competitors and find opportunities",
-      "source_name": "Local Lifestyle Blog",
-      "source_type": "blog",
-      "source_url": "https://example.com/coffee-guide",
-      "title": "Best pour-over coffee recipes for winter",
-      "clean_text": "Best pour-over coffee recipes for winter. Water temperature and grind size make a big difference in morning coffee",
-      "summary": "Best pour-over coffee recipes for winter. Water temperature and grind size make a big difference in morning coffee",
+      "record_id": "watch_generic_01_00003_1958025a",
+      "watch_id": "watch_generic_01",
+      "goal": "Generic monitoring watch across sources",
+      "source_name": "Source Stream B",
+      "source_type": "note",
+      "source_url": "https://example.org/items/item-102",
+      "title": "General memo without matching terms",
+      "clean_text": "General memo without matching terms. Routine note containing unrelated details and no tracked indicators",
+      "summary": "General memo without matching terms. Routine note containing unrelated details and no tracked indicators",
       "competitor": null,
       "topics": [
         "Uncategorized"
@@ -77,13 +82,13 @@
       "extracted_prices": [],
       "price": null,
       "currency": null,
-      "published_at": "2026-12-08T07:30:00+00:00",
-      "collected_at": "2026-12-10T10:15:00+00:00",
-      "processed_at": "2026-12-11T23:34:59.644560+00:00"
+      "published_at": "2026-12-11T09:45:00+00:00",
+      "collected_at": "2026-12-11T10:00:00+00:00",
+      "processed_at": "2026-12-12T00:01:28.834801+00:00"
     },
-    "source_name": "Local Lifestyle Blog",
-    "source_type": "blog",
-    "source_url": "https://example.com/coffee-guide",
+    "source_name": "Source Stream B",
+    "source_type": "note",
+    "source_url": "https://example.org/items/item-102",
     "competitor": null,
     "primary_topic": "Uncategorized",
     "topics": [
@@ -91,7 +96,7 @@
     ],
     "price": null,
     "currency": null,
-    "published_at": "2026-12-08T07:30:00Z",
-    "recorded_at": "2026-12-08T07:30:00Z"
+    "published_at": "2026-12-11T09:45:00Z",
+    "recorded_at": "2026-12-11T09:45:00Z"
   }
 ]

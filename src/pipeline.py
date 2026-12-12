@@ -2,12 +2,17 @@ import argparse
 import json
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from common.models import RawIngestionItem
 from processing.cleaner import clean_text
 from processing.classifier import classify_record
 from processing.deduplicator import Deduplicator, compute_content_hash
 from processing.enricher import enrich_and_bundle
 from processing.integrator import integrate_item
+from storage.storage_manager import StorageManager
 
 
 def load_raw_items(json_path: Path) -> list[RawIngestionItem]:
@@ -24,47 +29,50 @@ def load_raw_items(json_path: Path) -> list[RawIngestionItem]:
 def run_pipeline(input_path: Path, dry_run: bool = True) -> list[dict]:
     items = load_raw_items(input_path)
     deduplicator = Deduplicator()
+    storage = StorageManager(dry_run=dry_run)
 
     processed_count = 0
     skipped_duplicates = 0
     bundles_output: list[dict] = []
 
-    for idx, item in enumerate(items, start=1):
-        clean_title = clean_text(item.raw_payload.title)
-        clean_body = clean_text(item.raw_payload.body)
-        content_hash = compute_content_hash(clean_title, clean_body)
+    try:
+        for idx, item in enumerate(items, start=1):
+            clean_title = clean_text(item.raw_payload.title)
+            clean_body = clean_text(item.raw_payload.body)
+            content_hash = compute_content_hash(clean_title, clean_body)
 
-        if deduplicator.is_duplicate(content_hash=content_hash, url=item.source.url):
-            skipped_duplicates += 1
-            print(f"[SKIPPED DUPLICATE] {item.source.url}")
-            continue
+            if deduplicator.is_duplicate(content_hash=content_hash, url=item.source.url):
+                skipped_duplicates += 1
+                print(f"[SKIPPED DUPLICATE] {item.source.url}")
+                continue
 
-        integrated = integrate_item(
-            item=item,
-            content_hash=content_hash,
-            sequence_index=idx,
-        )
-        classification = classify_record(
-            full_text=integrated.full_text,
-            topics=integrated.topics,
-            keywords=integrated.keywords,
-        )
-        bundle = enrich_and_bundle(
-            record=integrated,
-            classification=classification,
-        )
+            integrated = integrate_item(
+                item=item,
+                content_hash=content_hash,
+                sequence_index=idx,
+            )
+            classification = classify_record(
+                full_text=integrated.full_text,
+                topics=integrated.topics,
+                keywords=integrated.keywords,
+            )
+            bundle = enrich_and_bundle(
+                record=integrated,
+                classification=classification,
+            )
 
-        bundle_dict = bundle.model_dump(mode="json")
-        bundles_output.append(bundle_dict)
-        processed_count += 1
+            storage.save_bundle(bundle)
 
-        print(
-            f"[PROCESSED] {bundle.record_id} | topic={bundle.primary_topic} "
-            f"| competitor={bundle.competitor} | price={bundle.price}"
-        )
+            bundle_dict = bundle.model_dump(mode="json")
+            bundles_output.append(bundle_dict)
+            processed_count += 1
 
-        # Quand Docker/PostgreSQL/MongoDB seront prêts (hors dry_run),
-        # vous pourrez appeler ici votre couche de stockage (ex. storage_manager.save(bundle)).
+            print(
+                f"[PROCESSED] {bundle.record_id} | topic={bundle.primary_topic} "
+                f"| competitor={bundle.competitor} | price={bundle.price}"
+            )
+    finally:
+        storage.close()
 
     if dry_run:
         out_file = Path(__file__).resolve().parent.parent / "output" / "dry_run_bundles.json"
@@ -84,7 +92,7 @@ def parse_args() -> argparse.Namespace:
         Path(__file__).resolve().parent.parent / "data" / "samples" / "sample_raw.json"
     )
     parser = argparse.ArgumentParser(
-        description="Pipeline de traitement (Cleaning, Deduplication, Integration, Classification, Enrichment)"
+        description="Pipeline de traitement (Cleaning, Deduplication, Integration, Classification, Enrichment, Storage)"
     )
     parser.add_argument(
         "--input",
@@ -102,6 +110,5 @@ def parse_args() -> argparse.Namespace:
 
 if __name__ == "__main__":
     args = parse_args()
-    # Tant que la base n'est pas démarrée, on garde dry_run=True par défaut si --dry-run n'est pas passé
     effective_dry_run = True if not args.dry_run else args.dry_run
     run_pipeline(input_path=args.input, dry_run=effective_dry_run)
