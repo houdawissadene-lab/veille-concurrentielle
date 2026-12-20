@@ -1,43 +1,176 @@
-"""Couche 2 - Data Storage : données brutes et données traitées (SQLite)."""
+"""Data storage: ONE class used by both the pipeline and the web app.
+
+raw data        -> data lake (SeaweedFS, S3 API)
+processed data  -> MongoDB only: collections documents, records and history
+A local JSON file is used when a service is not available.
+"""
+import hashlib
 import json
-import sqlite3
-from dataclasses import asdict
+import os
+from dataclasses import asdict, is_dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 from src.common.models import CleanDocument, RawDocument
 
-DB_PATH = Path("data/local/veille.db")
-TABLES = ("raw", "clean")
+ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(ROOT / ".env")
+
+RECORD_FIELDS = ("record_id", "watch_id", "content_hash", "source_name", "source_type",
+                 "source_url", "competitor", "primary_topic", "topics", "price", "currency",
+                 "published_at", "recorded_at", "processed_at")
+SNAPSHOT_FIELDS = ("record_id", "watch_id", "content_hash", "primary_topic",
+                   "price", "currency", "snapshot_at")
+
+
+def short_hash(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 class Storage:
-    def __init__(self, path=DB_PATH):
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(path)
-        for table in TABLES:
-            self.db.execute(f"CREATE TABLE IF NOT EXISTS {table} (url TEXT PRIMARY KEY, data TEXT)")
+    def __init__(self, path=None, dry_run=False):
+        self.path = Path(path or ROOT / "data" / "local" / "veille.json")
+        self.mongo = self.db = self.s3 = None
+        if path is None and not dry_run:
+            self._connect()
 
-    def _save(self, table, docs):
-        with self.db:
-            self.db.executemany(
-                f"INSERT OR REPLACE INTO {table} VALUES (?, ?)",
-                [(d.url, json.dumps(asdict(d), ensure_ascii=False)) for d in docs],
-            )
+    # =============== connections ===============
 
-    def _load(self, table, cls):
-        return [cls(**json.loads(row[0])) for row in self.db.execute(f"SELECT data FROM {table}")]
+    def _connect(self):
+        try:
+            if os.getenv("MONGO_URI"):
+                from pymongo import MongoClient
 
-    def save_raw(self, docs: list[RawDocument]):
-        self._save("raw", docs)
+                self.mongo = MongoClient(os.getenv("MONGO_URI"), serverSelectionTimeoutMS=2000)
+                self.mongo.admin.command("ping")
+                self.db = self.mongo[os.getenv("MONGO_DB", "veille_ci")]
+                self.db["documents"].create_index("watch_id")
+                self.db["records"].create_index("watch_id")
+                self.db["history"].create_index("record_id")
+        except Exception as exc:
+            self.db = None
+            print(f"[STORAGE WARNING] MongoDB unavailable ({exc})")
+        if os.getenv("MONGO_URI"):
+            try:
+                self.s3 = self._connect_data_lake()
+            except Exception as exc:
+                print(f"[STORAGE WARNING] Data lake unavailable ({exc})")
+
+    def _connect_data_lake(self):
+        import boto3
+        from botocore.config import Config
+
+        s3 = boto3.client(
+            "s3", endpoint_url=os.getenv("S3_URL", "http://localhost:8333"),
+            region_name="us-east-1",
+            aws_access_key_id=os.getenv("S3_KEY", "local"),
+            aws_secret_access_key=os.getenv("S3_SECRET", "local"),
+            config=Config(connect_timeout=2, retries={"max_attempts": 1}))
+        if "raw" not in [b["Name"] for b in s3.list_buckets().get("Buckets", [])]:
+            s3.create_bucket(Bucket="raw")
+        return s3
+
+    # =============== local file ===============
+
+    def _read(self):
+        data = {"raw": {}, "documents": {}, "records": {}, "history": []}
+        if self.path.exists():
+            data.update(json.loads(self.path.read_text(encoding="utf-8")))
+        return data
+
+    def _write(self, data):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    # =============== raw data ===============
+
+    def save_raw(self, data):
+        """Accepts one item (pipeline) or a list of documents."""
+        for item in data if isinstance(data, list) else [data]:
+            if is_dataclass(item):
+                record = asdict(item)
+                key = f"web/{short_hash(item.url)}.json"
+            else:
+                record = item.model_dump(mode="json")
+                content = f"{item.source.url}|{item.raw_payload.title}|{item.raw_payload.body}"
+                day = f"{item.source.collected_at:%Y-%m-%d}"
+                key = f"{item.watch_id}/{item.source.type}/{day}/{short_hash(content)}.json"
+                self.last_key = key
+            if self.s3 is None:
+                local = self._read()
+                local["raw"][key] = record
+                self._write(local)
+            else:
+                body = json.dumps(record, ensure_ascii=False).encode("utf-8")
+                self.s3.put_object(Bucket="raw", Key=key, Body=body)
+
+    def reload_raw(self, item):
+        """Save the raw item in the data lake, then read it back."""
+        self.save_raw(item)
+        if self.s3 is None:
+            record = self._read()["raw"][self.last_key]
+        else:
+            obj = self.s3.get_object(Bucket="raw", Key=self.last_key)
+            record = json.loads(obj["Body"].read())
+        return type(item).model_validate(record)
 
     def load_raw(self) -> list[RawDocument]:
-        return self._load("raw", RawDocument)
+        if self.s3 is None:
+            records = list(self._read()["raw"].values())
+        else:
+            records = []
+            for page in self.s3.get_paginator("list_objects_v2").paginate(Bucket="raw"):
+                for obj in page.get("Contents", []):
+                    body = self.s3.get_object(Bucket="raw", Key=obj["Key"])["Body"].read()
+                    records.append(json.loads(body))
+        docs = []
+        for r in records:
+            if "raw_payload" in r:
+                payload, source = r["raw_payload"], r["source"]
+                r = {"source": source["name"], "url": source["url"] or "",
+                     "title": payload["title"], "content": payload["body"],
+                     "published": payload["published_at"] or ""}
+            docs.append(RawDocument(**r))
+        return docs
 
-    def save_clean(self, docs: list[CleanDocument]):
-        self._save("clean", docs)
+    # =============== processed data ===============
+
+    def save_bundle(self, bundle):
+        row = bundle.model_dump(mode="json")
+        row["snapshot_at"] = datetime.now(timezone.utc).isoformat()
+        document = {"_id": bundle.record_id, **bundle.document_record,
+                    "content_hash": bundle.content_hash}
+        record = {f: row[f] for f in RECORD_FIELDS}
+        snapshot = {f: row[f] for f in SNAPSHOT_FIELDS}
+
+        if self.db is None:
+            local = self._read()
+            local["documents"][bundle.record_id] = document
+            local["records"][bundle.record_id] = record
+            local["history"].append(snapshot)
+            self._write(local)
+            return
+
+        self.db["documents"].replace_one({"_id": document["_id"]}, document, upsert=True)
+        self.db["records"].replace_one(
+            {"_id": bundle.record_id}, {"_id": bundle.record_id, **record}, upsert=True)
+        self.db["history"].insert_one(snapshot)
 
     def load_clean(self) -> list[CleanDocument]:
-        return self._load("clean", CleanDocument)
+        """Documents shown by the web app."""
+        if self.db is None:
+            rows = [d for d in self._read()["documents"].values() if d["watch_id"] == "web_ui"]
+        else:
+            rows = list(self.db["documents"].find({"watch_id": "web_ui"}))
+        latest = {}
+        for d in sorted(rows, key=lambda r: r["processed_at"]):
+            latest[d["source_url"] or d["_id"]] = CleanDocument(
+                d["source_name"], d["source_url"] or "", d["title"], d["clean_text"],
+                d["published_at"] or "", d["keywords_found"])
+        return list(latest.values())
 
     def close(self):
-        self.db.close()
+        if self.mongo is not None:
+            self.mongo.close()

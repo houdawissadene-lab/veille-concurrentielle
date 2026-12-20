@@ -1,0 +1,43 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: ci_mongo
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ci_admin
+      MONGO_INITDB_ROOT_PASSWORD: ci_password
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodata:/data/db
+
+  datalake:
+    image: chrislusf/seaweedfs
+    container_name: ci_datalake
+    command: server -s3 -dir=/data
+    ports:
+      - "127.0.0.1:8333:8333"
+      - "127.0.0.1:8888:8888"
+    volumes:
+      - datalake:/data
+
+  airflow:
+    build: .
+    container_name: ci_airflow
+    command: standalone
+    depends_on:
+      - mongo
+      - datalake
+    environment:
+      MONGO_URI: mongodb://ci_admin:ci_password@mongo:27017/?authSource=admin
+      MONGO_DB: ci_platform
+      S3_URL: http://datalake:8333
+      PYTHONPATH: /opt/veille
+    ports:
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - .:/opt/veille
+      - ./dags:/opt/airflow/dags
+
+volumes:
+  mongodata:
+  datalake:

@@ -1,0 +1,67 @@
+[
+  {
+    "watch_id": "watch_generic_01",
+    "goal": "Generic monitoring watch across sources",
+    "topics": ["Topic Alpha", "Topic Beta", "Topic Gamma"],
+    "keywords": ["signal_one", "metric_x", "update"],
+    "source": {
+      "name": "Source Stream A",
+      "type": "feed",
+      "url": "https://example.org/items/item-101",
+      "collected_at": "2026-12-11T09:00:00Z"
+    },
+    "raw_payload": {
+      "title": "Topic Alpha update with signal_one",
+      "body": "<p>Status update reporting metric_x at 25 units and a reference cost of 120 EUR.</p>",
+      "published_at": "2026-12-11T08:30:00Z",
+      "competitor": "Entity One",
+      "price": 120.0,
+      "currency": "EUR",
+      "extra": {
+        "region": "global",
+        "priority": "normal"
+      }
+    }
+  },
+  {
+    "watch_id": "watch_generic_01",
+    "goal": "Generic monitoring watch across sources",
+    "topics": ["Topic Alpha", "Topic Beta", "Topic Gamma"],
+    "keywords": ["signal_one", "metric_x", "update"],
+    "source": {
+      "name": "Source Stream A",
+      "type": "feed",
+      "url": "https://example.org/items/item-101#copy",
+      "collected_at": "2026-12-11T09:05:00Z"
+    },
+    "raw_payload": {
+      "title": "Topic Alpha update with signal_one",
+      "body": "<p>Status update reporting metric_x at 25 units and a reference cost of 120 EUR.</p>",
+      "published_at": "2026-12-11T08:30:00Z",
+      "competitor": "Entity One",
+      "price": 120.0,
+      "currency": "EUR",
+      "extra": {
+        "region": "global",
+        "priority": "normal"
+      }
+    }
+  },
+  {
+    "watch_id": "watch_generic_01",
+    "goal": "Generic monitoring watch across sources",
+    "topics": ["Topic Alpha", "Topic Beta", "Topic Gamma"],
+    "keywords": ["signal_one", "metric_x", "update"],
+    "source": {
+      "name": "Source Stream B",
+      "type": "note",
+      "url": "https://example.org/items/item-102",
+      "collected_at": "2026-12-11T10:00:00Z"
+    },
+    "raw_payload": {
+      "title": "General memo without matching terms",
+      "body": "<p>Routine note containing unrelated details and no tracked indicators.</p>",
+      "published_at": "2026-12-11T09:45:00Z"
+    }
+  }
+]
