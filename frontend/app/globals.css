@@ -1,0 +1,56 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: #F7F6F2;
+  color: #1F1B2E;
+  min-height: 100vh;
+}
+
+body.dark {
+  background: #14111D;
+  color: #F3F1FA;
+}
+
+.t {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border: 1px solid #E7E3DA;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.t th {
+  background: #FBFAF7;
+  text-align: left;
+  font-weight: 600;
+  color: #5E5870;
+  padding: 10px 12px;
+  border-bottom: 1px solid #E7E3DA;
+  font-variant-numeric: tabular-nums;
+}
+
+.t td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #EEF2F6;
+  color: #1F1B2E;
+  font-variant-numeric: tabular-nums;
+}
+
+.t tbody tr:last-child td {
+  border-bottom: none;
+}
+
+input, textarea, select, button {
+  font: inherit;
+}
+
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible {
+  outline: 2px solid #5B3FD6;
+  outline-offset: 2px;
+}
