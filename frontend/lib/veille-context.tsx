@@ -36,6 +36,8 @@ type VeilleState = {
   setTheme: (v: string) => void;
   keywordsText: string;
   setKeywordsText: (v: string) => void;
+  competitorsText: string;
+  setCompetitorsText: (v: string) => void;
   sourceTypes: string[];
   toggleSourceType: (t: string) => void;
   customUrlType: "html" | "rss";
@@ -51,7 +53,7 @@ type VeilleState = {
   errorMsg: string;
   collect: () => Promise<void>;
   /** Bilan de la dernière collecte : mots-clés trouvés, réglages ignorés. */
-  lastCollect: Pick<CollectResponse, "keywords" | "keyword_matches" | "ignored_settings"> | null;
+  lastCollect: Pick<CollectResponse, "keywords" | "keyword_matches" | "ignored_settings" | "sources"> | null;
   /** Sources réellement interrogées et réglages pris en charge par le pipeline. */
   sourcesInfo: SourcesInfo | null;
 
@@ -84,6 +86,7 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
   const [goal, setGoal] = useState("Surveiller les concurrents et trouver des opportunités");
   const [theme, setTheme] = useState("Stratégie de prix");
   const [keywordsText, setKeywordsText] = useState("AI, cloud, pricing, features");
+  const [competitorsText, setCompetitorsText] = useState("");
   const [sourceTypes, setSourceTypes] = useState<string[]>(["rss", "html"]);
   const [customUrlType, setCustomUrlType] = useState<"html" | "rss">("html");
   const [urlsInput, setUrlsInput] = useState("");
@@ -169,6 +172,7 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
         goal,
         theme,
         keywords,
+        competitors: splitList(competitorsText, ","),
         source_types: sourceTypes,
         custom_url_type: customUrlType,
         urls: urls.length ? urls : null,
@@ -180,19 +184,21 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
         keywords: data.keywords,
         keyword_matches: data.keyword_matches,
         ignored_settings: data.ignored_settings,
+        sources: data.sources,
       });
     } catch {
       setErrorMsg("Erreur lors de la collecte. Vérifiez que l'API tourne sur le port 8000.");
     } finally {
       setIsCollecting(false);
     }
-  }, [goal, theme, keywordsText, sourceTypes, customUrlType, urlsInput, socialPlatforms]);
+  }, [goal, theme, keywordsText, competitorsText, sourceTypes, customUrlType, urlsInput, socialPlatforms]);
 
   const value = useMemo<VeilleState>(
     () => ({
       project, setProject, searchQuery, setSearchQuery,
       darkMode, toggleDarkMode: () => setDarkMode((d) => !d),
       goal, setGoal, theme, setTheme, keywordsText, setKeywordsText,
+      competitorsText, setCompetitorsText,
       sourceTypes, toggleSourceType: (t) => setSourceTypes((prev) => toggle(prev, t)),
       customUrlType, setCustomUrlType, urlsInput, setUrlsInput,
       socialPlatforms, toggleSocial: (p) => setSocialPlatforms((prev) => toggle(prev, p)),
@@ -201,7 +207,7 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
       alertLevels, toggleAlertLevel: (l) => setAlertLevels((prev) => toggle(prev, l) as AlertLevel[]),
       alerts, alertsWeek, alertsError, unreadAlerts, markAlertsRead,
     }),
-    [project, searchQuery, darkMode, goal, theme, keywordsText, sourceTypes, customUrlType,
+    [project, searchQuery, darkMode, goal, theme, keywordsText, competitorsText, sourceTypes, customUrlType,
      urlsInput, socialPlatforms, snapshot, runHistory, isCollecting, errorMsg, collect, lastCollect, sourcesInfo,
      dataSource, alertThreshold, alertLevels, alerts, alertsWeek, alertsError, unreadAlerts, markAlertsRead],
   );

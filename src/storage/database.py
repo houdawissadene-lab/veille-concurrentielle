@@ -52,6 +52,8 @@ class Storage:
     def __init__(self, path=None, dry_run=False):
         self.path = Path(path or ROOT / "data" / "local" / "veille.json")
         self.mongo = self.db = self.pg = self.s3 = None
+        self._local = None  # local file content, written back by close()
+        self._local_changed = False
         if path is None and not dry_run:
             self._connect()
 
@@ -101,14 +103,15 @@ class Storage:
     # =============== local file ===============
 
     def _read(self):
-        data = {"raw": {}, "documents": {}, "records": {}, "history": []}
-        if self.path.exists():
-            data.update(json.loads(self.path.read_text(encoding="utf-8")))
-        return data
+        if self._local is None:
+            self._local = {"raw": {}, "documents": {}, "records": {}, "history": []}
+            if self.path.exists():
+                self._local.update(json.loads(self.path.read_text(encoding="utf-8")))
+        return self._local
 
     def _write(self, data):
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        """Kept in memory: rewriting the whole file for each document is too slow."""
+        self._local, self._local_changed = data, True
 
     # =============== raw data ===============
 
@@ -188,20 +191,35 @@ class Storage:
             cur.execute(insert_sql("historical_snapshots", SNAPSHOT_FIELDS), snapshot)
         self.pg.commit()
 
-    def load_clean(self) -> list[CleanDocument]:
-        """Documents shown by the web app."""
+    def _latest_documents(self) -> list[dict]:
+        """Latest version of each document collected from the web app."""
         if self.db is None:
             rows = [d for d in self._read()["documents"].values() if d["watch_id"] == "web_ui"]
         else:
             rows = list(self.db["documents"].find({"watch_id": "web_ui"}))
         latest = {}
         for d in sorted(rows, key=lambda r: r["processed_at"]):
-            latest[d["source_url"] or d["_id"]] = CleanDocument(
-                d["source_name"], d["source_url"] or "", d["title"], d["clean_text"],
-                d["published_at"] or "", d["keywords_found"])
+            latest[d["source_url"] or d["_id"]] = d
         return list(latest.values())
 
+    def load_clean(self) -> list[CleanDocument]:
+        """Documents shown by the web app."""
+        return [CleanDocument(d["source_name"], d["source_url"] or "", d["title"], d["clean_text"],
+                              d["published_at"] or "", d["keywords_found"])
+                for d in self._latest_documents()]
+
+    def load_bundles(self) -> list[dict]:
+        """Same documents, in the format read by the Intelligence layer (with competitor and price)."""
+        fields = ("record_id", "source_name", "source_url", "published_at",
+                  "competitor", "topics", "price", "currency")
+        return [{**{f: d.get(f) for f in fields}, "document_record": d}
+                for d in self._latest_documents()]
+
     def close(self):
+        if self._local_changed:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(self._local, ensure_ascii=False), encoding="utf-8")
+            self._local_changed = False
         if self.mongo is not None:
             self.mongo.close()
         if self.pg is not None:

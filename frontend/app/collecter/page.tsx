@@ -9,6 +9,10 @@ import { useVeille } from "@/lib/veille-context";
 
 export default function CollecterPage() {
   const { theme, snapshot, runHistory, isCollecting, collect, lastCollect, sourcesInfo } = useVeille();
+  const sources: { name: string; url: string; type: string; documents?: number }[] =
+    lastCollect?.sources ?? sourcesInfo?.sources ?? [];
+  const emptySources = lastCollect?.sources.filter((s) => s.documents === 0).length ?? 0;
+
   return (
     <>
       <Card>
@@ -39,41 +43,50 @@ export default function CollecterPage() {
         )}
         {lastCollect && lastCollect.ignored_settings.length > 0 && (
           <Notice>
-            Réglages ignorés par le pipeline lors de cette collecte : {lastCollect.ignored_settings.join(", ")}.
+            Réglages ignorés lors de cette collecte : {lastCollect.ignored_settings.join(", ")}.
           </Notice>
         )}
 
         <PipelineStepper />
 
-        <h2 style={{ margin: "8px 0 0", fontSize: 16 }}>Sources interrogées</h2>
-        {sourcesInfo && sourcesInfo.sources.length > 0 ? (
+        <h2 style={{ margin: "8px 0 0", fontSize: 16 }}>
+          {lastCollect ? "Sources interrogées" : "Sources déclarées dans le projet"}
+        </h2>
+        {!lastCollect && (
+          <span className="muted">
+            Les recherches et les URLs choisies dans Configurer s&apos;y ajoutent au moment de la collecte. Les fichiers
+            d&apos;exemple (data/) ne servent que si aucune source web n&apos;est choisie.
+          </span>
+        )}
+        {sources.length > 0 ? (
           <table className="t">
             <thead>
               <tr>
                 <th scope="col">Nom</th>
                 <th scope="col">Type</th>
                 <th scope="col">Adresse</th>
+                {lastCollect && <th scope="col">Documents lus</th>}
               </tr>
             </thead>
             <tbody>
-              {sourcesInfo.sources.map((s) => (
+              {sources.map((s) => (
                 <tr key={`${s.name}-${s.url}`}>
                   <td>{s.name}</td>
                   <td>{s.type}</td>
                   <td style={{ wordBreak: "break-all", fontSize: 12 }}>{s.url}</td>
+                  {"documents" in s && <td>{s.documents}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
-          <Notice>
-            {sourcesInfo ? "Aucune source déclarée dans data/samples/sources.json." : "Liste des sources indisponible."}
-          </Notice>
+          <Notice>{lastCollect ? "Aucune source à interroger avec ces réglages." : "Aucune source à afficher."}</Notice>
         )}
-        {sourcesInfo?.sources.some((s) => s.url.startsWith("data/")) && (
-          <span className="muted">
-            Les sources dont l&apos;adresse commence par data/ sont des fichiers d&apos;exemple fictifs.
-          </span>
+        {emptySources > 0 && (
+          <Notice>
+            {emptySources} source(s) sans document : soit la recherche ne donne rien, soit le site est injoignable ou
+            refuse la collecte. Le détail est dans le terminal de l&apos;API.
+          </Notice>
         )}
 
         <h2 style={{ margin: "8px 0 0", fontSize: 16 }}>Historique des exécutions</h2>

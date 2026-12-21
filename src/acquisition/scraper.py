@@ -5,6 +5,11 @@ from src.common.models import RawDocument
 
 logger = logging.getLogger(__name__)
 
+def _published_date(soup: BeautifulSoup) -> str:
+    """Date annoncée par la page (balise meta des articles), sinon vide."""
+    meta = soup.find('meta', property='article:published_time')
+    return (meta.get('content') or '') if meta else ''
+
 def scrape(url: str, source_name: str = "web") -> RawDocument | None:
     try:
         headers = {'User-Agent': 'Mozilla/5.0 (compatible; CI-Bot/1.0)'}
@@ -15,6 +20,8 @@ def scrape(url: str, source_name: str = "web") -> RawDocument | None:
         
         title = soup.find('title').get_text(strip=True) if soup.find('title') else ""
         
+        published = _published_date(soup)
+
         for tag in soup(['script', 'style', 'nav', 'footer', 'header']):
             tag.decompose()
         
@@ -29,7 +36,7 @@ def scrape(url: str, source_name: str = "web") -> RawDocument | None:
             url=url,
             title=title,
             content=content[:5000],
-            published=""
+            published=published
         )
         
     except Exception as e:

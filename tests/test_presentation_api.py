@@ -2,7 +2,6 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from src.common.models import CleanDocument
 from src.presentation import api, services
 from src.storage.database import Storage
 
@@ -52,7 +51,7 @@ def test_dashboard_source_inconnue_refusee(client):
 
 def test_collect_appelle_le_pipeline_avec_les_mots_cles(client, monkeypatch):
     calls = []
-    monkeypatch.setattr(api, "run", lambda keywords: calls.append(keywords))
+    monkeypatch.setattr(api, "run", lambda keywords, **kw: calls.append(keywords) or [])
     response = client.post("/api/collect", json={"keywords": [" AI ", "", "cloud"]})
     assert response.status_code == 200
     assert calls == [["AI", "cloud"]]
@@ -60,12 +59,12 @@ def test_collect_appelle_le_pipeline_avec_les_mots_cles(client, monkeypatch):
 
 
 def test_collect_sans_mot_cle_refuse(client, monkeypatch):
-    monkeypatch.setattr(api, "run", lambda keywords: pytest.fail("ne doit pas être appelé"))
+    monkeypatch.setattr(api, "run", lambda keywords, **kw: pytest.fail("ne doit pas être appelé"))
     assert client.post("/api/collect", json={"keywords": ["  "]}).status_code == 422
 
 
 def test_collect_echec_du_pipeline_signale(client, monkeypatch):
-    def boom(keywords):
+    def boom(keywords, **kw):
         raise RuntimeError("source injoignable")
     monkeypatch.setattr(api, "run", boom)
     assert client.post("/api/collect", json={"keywords": ["AI"]}).json()["run"]["status"] == "Échec"
@@ -78,20 +77,10 @@ def test_export_csv_en_tete(client):
     assert "attachment; filename=veille_" in response.headers["content-disposition"]
 
 
-def test_documents_to_bundles_garde_mots_cles_et_dates():
-    doc = CleanDocument("Flux", "https://example.org/a", "Titre", "Texte",
-                        "2026-12-14T08:00:00", ["cloud"])
-    bundle = services.documents_to_bundles([doc])[0]
-    assert bundle["document_record"]["keywords_found"] == ["cloud"]
-    assert bundle["published_at"] == "2026-12-14T08:00:00"
-    assert bundle["competitor"] is None
-
-
 def test_availability_documents_sans_prix_ni_concurrent():
-    doc = CleanDocument("Flux", "https://example.org/a", "Titre", "Texte",
-                        "2026-12-14T08:00:00", ["cloud"])
-    result = services.availability(services.documents_to_bundles([doc]))
-    assert result == {"documents": True, "dates": True, "competitors": False, "prices": False}
+    bundle = {"published_at": "2026-12-14T08:00:00", "competitor": None, "price": None}
+    assert services.availability([bundle]) == {
+        "documents": True, "dates": True, "competitors": False, "prices": False}
 
 
 def test_alerts_demo_seuil_par_defaut(client):
@@ -132,24 +121,47 @@ def test_export_pdf_sans_donnees(client):
 def test_sources_listees_et_reglages_pris_en_charge(client):
     data = client.get("/api/sources").json()
     assert {"name": "Exemple local", "url": "data/samples/feed.xml", "type": "rss"} in data["sources"]
-    assert data["supported"]["source_types"] == ["rss"]
-    assert data["supported"]["custom_urls"] is False  # run(keywords) seulement
+    assert data["supported"]["source_types"] == ["rss", "html", "social_api"]
+    assert data["supported"]["social_platforms"] == ["Mastodon"]
+    assert set(data["supported"]["unavailable_platforms"]) == {"Reddit", "Bluesky"}
 
 
-def test_collect_signale_reglages_ignores_et_mots_cles_absents(client, monkeypatch):
-    monkeypatch.setattr(api, "run", lambda keywords: None)
+def test_collect_transmet_les_reglages_et_signale_les_ignores(client, monkeypatch):
+    calls = []
+
+    def fake_run(keywords, sources, competitors):
+        calls.append((sources, competitors))
+        return [{"name": s.name, "type": s.type, "url": s.url, "documents": 0} for s in sources]
+
+    monkeypatch.setattr(api, "run", fake_run)
     data = client.post("/api/collect", json={
-        "keywords": ["adidas"], "source_types": ["rss", "html", "social_api"],
-        "urls": ["https://example.org"], "social_platforms": ["Reddit"]}).json()
+        "keywords": ["adidas"], "competitors": [" Nike ", ""], "source_types": ["html", "social_api"],
+        "urls": ["https://example.org/a", "data/secret.xml"],
+        "social_platforms": ["Mastodon", "Reddit"]}).json()
+    sources, competitors = calls[0]
+    assert competitors == ["Nike"]
+    assert [(s.type, s.name) for s in sources] == [
+        ("mastodon", "Mastodon : #nike"), ("mastodon", "Mastodon : #adidas"), ("html", "example.org")]
     assert data["keyword_matches"] == 0
-    assert data["ignored_settings"] == [
-        "types de sources html, social_api", "URLs personnalisées", "réseaux sociaux"]
+    assert data["ignored_settings"] == ["réseaux sociaux Reddit", "URLs invalides data/secret.xml"]
+    assert len(data["sources"]) == 3
 
 
-def test_collect_rss_seul_rien_d_ignore(client, monkeypatch):
-    monkeypatch.setattr(api, "run", lambda keywords: None)
-    data = client.post("/api/collect", json={"keywords": ["AI"], "source_types": ["rss"]}).json()
-    assert data["ignored_settings"] == []
+def test_collecte_jusqu_au_swot(client, tmp_path, monkeypatch):
+    """Parcours complet sans réseau : les concurrents repérés arrivent dans le tableau de bord."""
+    from src import pipeline
+    from src.common.models import RawDocument
+    monkeypatch.setattr(pipeline, "Storage", lambda dry_run=False: Storage(path=tmp_path / "veille.json"))
+    monkeypatch.setattr("src.acquisition.collector.collect", lambda source: [
+        RawDocument(source.name, "https://example.org/1", "Nike mise sur l'innovation", "Face à adidas",
+                    "Mon, 14 Dec 2026 08:00:00 GMT")])
+    data = client.post("/api/collect", json={
+        "keywords": ["adidas"], "competitors": ["Nike", "Puma"], "source_types": ["rss"]}).json()
+    assert data["run"]["status"] == "Succès"
+    assert data["keyword_matches"] == 1
+    dashboard = client.get("/api/dashboard").json()
+    assert [c["competitor"] for c in dashboard["competitors"]["competitors"]] == ["Nike"]
+    assert dashboard["swot_by_competitor"]["Nike"]["swot"]["strengths"]
 
 
 def test_semaine_de_reference_exclut_la_semaine_en_cours():
@@ -162,9 +174,10 @@ def test_semaine_de_reference_exclut_la_semaine_en_cours():
 
 def test_dashboard_stockage_ignore_semaine_en_cours(monkeypatch):
     from datetime import date
-    docs = [CleanDocument("Flux", f"https://example.org/{i}", "T", "x", day, ["adidas"])
-            for i, day in enumerate(["2026-12-14T08:00:00", "2026-12-15T08:00:00", "2026-12-21T08:00:00"])]
-    monkeypatch.setattr(services, "load_documents", lambda storage=None: ([], docs))
+    bundles = [{"source_url": f"https://example.org/{i}", "published_at": day,
+                "document_record": {"keywords_found": ["adidas"]}}
+               for i, day in enumerate(["2026-12-14T08:00:00", "2026-12-15T08:00:00", "2026-12-21T08:00:00"])]
+    monkeypatch.setattr(services, "load_bundles", lambda storage=None: bundles)
     data = services.dashboard("stockage", today=date(2026, 12, 21))
     assert data["current_week"] == "2026-W52"
     assert data["reference_week"] == "2026-W51"

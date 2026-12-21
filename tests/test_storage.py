@@ -8,3 +8,4 @@ def test_save_and_load(tmp_path):
     storage.save_raw([doc, doc])
     assert storage.load_raw() == [doc]
     storage.close()
+    assert Storage(tmp_path / "t.db").load_raw() == [doc]  # relu depuis le fichier
