@@ -30,16 +30,29 @@ def _records(bundles: Iterable[ProcessedBundle | dict[str, Any]]) -> list[dict[s
     return records
 
 
+def _competitor_names(row: dict[str, Any]) -> list[str]:
+    """Tous les concurrents cités par un document, le principal en premier."""
+    doc = row["document_record"]
+    names = [row.get("competitor") or doc.get("competitor"), *(doc.get("competitors") or [])]
+    unique = {n.strip().casefold(): n.strip() for n in reversed(names) if isinstance(n, str) and n.strip()}
+    return list(reversed(unique.values()))
+
+
+def _mentions(row: dict[str, Any], competitor: str) -> bool:
+    return competitor.strip().casefold() in {n.casefold() for n in _competitor_names(row)}
+
+
 def competitor_profiles(bundles: Iterable[ProcessedBundle | dict[str, Any]]) -> list[dict[str, Any]]:
     """I7-I9 : nombre de documents, thèmes, mots-clés, prix et preuves par concurrent.
 
+    Un document qui cite plusieurs concurrents compte pour chacun, mais son prix
+    n'est attribué qu'au concurrent principal.
     Les prix ne sont pas additionnés ni comparés entre devises différentes.
     """
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in _records(bundles):
-        name = row.get("competitor") or row["document_record"].get("competitor")
-        if isinstance(name, str) and name.strip():
-            groups[name.strip()].append(row)
+        for name in _competitor_names(row):
+            groups[name].append(row)
     profiles = []
     for name, rows in sorted(groups.items()):
         topics: Counter[str] = Counter()
@@ -60,7 +73,8 @@ def competitor_profiles(bundles: Iterable[ProcessedBundle | dict[str, Any]]) -> 
                 })
             price = row.get("price") if row.get("price") is not None else doc.get("price")
             currency = row.get("currency") or doc.get("currency")
-            if isinstance(price, (int, float)) and not isinstance(price, bool) and currency:
+            if isinstance(price, (int, float)) and not isinstance(price, bool) and currency \
+                    and _competitor_names(row)[0] == name:
                 prices[str(currency)].append(float(price))
             published = row.get("published_at") or doc.get("published_at")
             if published:
@@ -85,10 +99,11 @@ def competitor_profiles(bundles: Iterable[ProcessedBundle | dict[str, Any]]) -> 
 
 def compare_competitors(bundles: Iterable[ProcessedBundle | dict[str, Any]]) -> dict[str, Any]:
     """Comparaison quantitative : on ne conclut pas qui est meilleur par simple volume."""
-    profiles = competitor_profiles(bundles)
+    rows = _records(bundles)
+    profiles = competitor_profiles(rows)
     return {
         "competitor_count": len(profiles),
-        "total_documents_with_competitor": sum(p["document_count"] for p in profiles),
+        "total_documents_with_competitor": sum(1 for r in rows if _competitor_names(r)),
         "competitors": profiles,
     }
 
@@ -104,8 +119,7 @@ def rule_based_swot(
     sources = {}
     for row in _records(bundles):
         doc = row["document_record"]
-        name = row.get("competitor") or doc.get("competitor")
-        if not name or str(name).casefold() != competitor.casefold():
+        if not _mentions(row, competitor):
             continue
         record_id = str(row.get("record_id") or doc.get("record_id") or "")
         url = row.get("source_url") or doc.get("source_url")
@@ -133,8 +147,7 @@ def llm_swot_from_bundles(
     documents = []
     for row in _records(bundles):
         doc = row["document_record"]
-        name = row.get("competitor") or doc.get("competitor")
-        if not name or str(name).casefold() != competitor.casefold():
+        if not _mentions(row, competitor):
             continue
         url = row.get("source_url") or doc.get("source_url")
         record_id = row.get("record_id") or doc.get("record_id")

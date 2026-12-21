@@ -47,6 +47,7 @@ def enrich_and_bundle(
         "clean_text": record.full_text,
         "summary": summary,
         "competitor": record.competitor,
+        "competitors": record.competitors,
         "topics": classification.matched_topics,
         "primary_topic": classification.primary_topic,
         "topic_scores": classification.topic_scores,

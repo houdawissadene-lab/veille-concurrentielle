@@ -23,8 +23,9 @@ export default function ConfigurerPage() {
     <Card>
       <h1>Configurer la veille</h1>
       <Notice>
-        Avec « rss » coché, une collecte cherche vos mots-clés et vos concurrents dans Google News, en plus des sources
-        déclarées dans le projet. L&apos;objectif et le thème sont seulement affichés.
+        Avec « rss » coché, une collecte cherche vos mots-clés et vos concurrents dans Google News et dans les flux de
+        médias du projet (data/medias.json), en plus des sources déclarées. L&apos;objectif et le thème sont seulement
+        affichés.
       </Notice>
       <label className="field">
         Objectif

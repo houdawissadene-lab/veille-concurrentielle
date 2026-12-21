@@ -153,14 +153,15 @@ def test_collecte_jusqu_au_swot(client, tmp_path, monkeypatch):
     from src.common.models import RawDocument
     monkeypatch.setattr(pipeline, "Storage", lambda dry_run=False: Storage(path=tmp_path / "veille.json"))
     monkeypatch.setattr("src.acquisition.collector.collect", lambda source: [
-        RawDocument(source.name, "https://example.org/1", "Nike mise sur l'innovation", "Face à adidas",
+        RawDocument(source.name, "https://example.org/1", "Nike mise sur l'innovation", "Face à adidas et Puma",
                     "Mon, 14 Dec 2026 08:00:00 GMT")])
     data = client.post("/api/collect", json={
-        "keywords": ["adidas"], "competitors": ["Nike", "Puma"], "source_types": ["rss"]}).json()
+        "keywords": ["adidas"], "competitors": ["Nike", "Puma", "Asics"], "source_types": ["rss"]}).json()
     assert data["run"]["status"] == "Succès"
     assert data["keyword_matches"] == 1
     dashboard = client.get("/api/dashboard").json()
-    assert [c["competitor"] for c in dashboard["competitors"]["competitors"]] == ["Nike"]
+    assert [c["competitor"] for c in dashboard["competitors"]["competitors"]] == ["Nike", "Puma"]
+    assert dashboard["competitors"]["total_documents_with_competitor"] == 1
     assert dashboard["swot_by_competitor"]["Nike"]["swot"]["strengths"]
 
 

@@ -1,4 +1,6 @@
 import logging
+from urllib.parse import urlparse
+
 import feedparser
 from src.acquisition.crawler import is_allowed_by_robots
 from src.acquisition.scraper import scrape
@@ -6,6 +8,9 @@ from src.acquisition.social import fetch_mastodon
 from src.common.models import RawDocument, Source
 
 logger = logging.getLogger(__name__)
+
+# Flux lus malgré leur robots.txt : exception décidée par le groupe (PR 19).
+ROBOTS_EXCEPTIONS = ("news.google.com",)
 
 def collect(source: Source) -> list[RawDocument]:
     if source.type == "html":
@@ -16,8 +21,14 @@ def collect(source: Source) -> list[RawDocument]:
         return [page] if page else []
     if source.type == "mastodon":
         return fetch_mastodon(source.url, source.name)
-    if source.type != "rss":
+    if source.type not in ("rss", "media"):
         logger.warning(f"Type de source non pris en charge : {source.type}")
+        return []
+
+    parsed = urlparse(source.url)
+    if parsed.scheme in ("http", "https") and parsed.netloc not in ROBOTS_EXCEPTIONS \
+            and not is_allowed_by_robots(source.url):
+        logger.warning(f"Flux interdit par robots.txt : {source.url}")
         return []
 
     try:

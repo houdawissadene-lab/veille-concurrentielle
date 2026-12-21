@@ -11,8 +11,8 @@ from dotenv import load_dotenv
 
 from src.common.models import RawIngestionItem, Source
 from src.processing.classifier import classify_record
-from src.processing.cleaner import clean_text
-from src.processing.competitors import detect_competitor
+from src.processing.cleaner import clean_text, find_keywords
+from src.processing.competitors import detect_competitors
 from src.processing.deduplicator import Deduplicator, compute_content_hash
 from src.processing.enricher import enrich_and_bundle
 from src.processing.integrator import integrate_item
@@ -60,7 +60,8 @@ def run_pipeline(input_path: Path, dry_run: bool = False,
             # 3. intégration, classification, enrichissement
             record = integrate_item(item=item, content_hash=content_hash, sequence_index=idx)
             if not record.competitor and competitors:
-                record.competitor = detect_competitor(record.title, record.body, competitors)
+                record.competitors = detect_competitors(record.title, record.body, competitors)
+                record.competitor = next(iter(record.competitors), None)
             classification = classify_record(
                 full_text=record.full_text, topics=record.topics, keywords=record.keywords)
             bundle = enrich_and_bundle(record=record, classification=classification)
@@ -100,7 +101,9 @@ def run(keywords: list[str], sources: list[Source] | None = None,
 
     sources : sources à interroger (par défaut, celles de sources.json).
     competitors : noms à repérer dans les textes.
-    Renvoie le nombre de documents lus pour chaque source.
+    Les flux de médias (type "media") parlent de tout : on n'en garde que les
+    articles qui citent un mot-clé ou un concurrent.
+    Renvoie, pour chaque source, le nombre de documents lus et gardés.
     """
     from src.acquisition.collector import collect
     from src.sources.registry import load_sources
@@ -108,8 +111,12 @@ def run(keywords: list[str], sources: list[Source] | None = None,
     items, summary = [], []
     for source in load_sources() if sources is None else sources:
         docs = collect(source)
+        read = len(docs)
+        if source.type == "media":
+            terms = keywords + (competitors or [])
+            docs = [d for d in docs if find_keywords(clean_text(f"{d.title} {d.content}"), terms)]
         summary.append({"name": source.name, "type": source.type, "url": source.url,
-                        "documents": len(docs)})
+                        "read": read, "documents": len(docs)})
         items += [
             {"watch_id": "web_ui", "keywords": keywords,
              "source": {"name": doc.source, "type": source.type, "url": doc.url,

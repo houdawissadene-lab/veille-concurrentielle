@@ -1,10 +1,13 @@
 """Couche 1 - Sources : construit la liste des sources d'une collecte à partir des
 réglages de l'utilisateur (types, URLs, réseaux sociaux, mots-clés, concurrents)."""
 import re
+from pathlib import Path
 from urllib.parse import urlencode, urlparse
 
 from src.common.models import Source
 from src.sources.registry import load_sources
+
+MEDIA_FILE = Path("data/medias.json")
 
 GOOGLE_NEWS = "https://news.google.com/rss/search"
 NEWS_REGION = {"hl": "fr", "gl": "MA", "ceid": "MA:fr"}
@@ -55,7 +58,7 @@ def select_sources(keywords: list[str], competitors: list[str] = (), source_type
     keywords, competitors = list(keywords), list(competitors)
     sources = [s for s in load_sources() if s.type in source_types]
     if "rss" in source_types:
-        sources += news_sources(keywords, competitors)
+        sources += news_sources(keywords, competitors) + load_sources(MEDIA_FILE)
     if "social_api" in source_types and "Mastodon" in social_platforms:
         sources += mastodon_sources(competitors + keywords)
     sources += [Source(name=urlparse(u).netloc, url=u, type=custom_url_type)

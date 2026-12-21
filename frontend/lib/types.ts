@@ -45,8 +45,8 @@ export type CollectResponse = {
   keywords: string[];
   keyword_matches: number;
   ignored_settings: string[];
-  /** Sources interrogées, avec le nombre de documents lus dans chacune. */
-  sources: { name: string; url: string; type: string; documents: number }[];
+  /** Sources interrogées : documents lus, puis gardés (les flux de médias sont filtrés sur le sujet). */
+  sources: { name: string; url: string; type: string; read: number; documents: number }[];
 };
 
 export type SourcesInfo = {

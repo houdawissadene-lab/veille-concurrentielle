@@ -26,6 +26,7 @@ class IntegratedRecord:
     price: float | None
     currency: str | None
     extra: dict[str, Any] = field(default_factory=dict)
+    competitors: list[str] = field(default_factory=list)  # tous les concurrents cités
 
 
 def integrate_item(
@@ -62,4 +63,5 @@ def integrate_item(
         price=item.raw_payload.price,
         currency=item.raw_payload.currency,
         extra=item.raw_payload.extra,
+        competitors=[competitor] if competitor else [],
     )

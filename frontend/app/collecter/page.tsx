@@ -9,9 +9,9 @@ import { useVeille } from "@/lib/veille-context";
 
 export default function CollecterPage() {
   const { theme, snapshot, runHistory, isCollecting, collect, lastCollect, sourcesInfo } = useVeille();
-  const sources: { name: string; url: string; type: string; documents?: number }[] =
+  const sources: { name: string; url: string; type: string; read?: number; documents?: number }[] =
     lastCollect?.sources ?? sourcesInfo?.sources ?? [];
-  const emptySources = lastCollect?.sources.filter((s) => s.documents === 0).length ?? 0;
+  const emptySources = lastCollect?.sources.filter((s) => s.read === 0).length ?? 0;
 
   return (
     <>
@@ -65,7 +65,7 @@ export default function CollecterPage() {
                 <th scope="col">Nom</th>
                 <th scope="col">Type</th>
                 <th scope="col">Adresse</th>
-                {lastCollect && <th scope="col">Documents lus</th>}
+                {lastCollect && <th scope="col">Documents gardés</th>}
               </tr>
             </thead>
             <tbody>
@@ -74,13 +74,18 @@ export default function CollecterPage() {
                   <td>{s.name}</td>
                   <td>{s.type}</td>
                   <td style={{ wordBreak: "break-all", fontSize: 12 }}>{s.url}</td>
-                  {"documents" in s && <td>{s.documents}</td>}
+                  {"documents" in s && <td>{s.read === s.documents ? s.documents : `${s.documents} sur ${s.read}`}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
           <Notice>{lastCollect ? "Aucune source à interroger avec ces réglages." : "Aucune source à afficher."}</Notice>
+        )}
+        {lastCollect?.sources.some((s) => s.type === "media") && (
+          <span className="muted">
+            Les flux de médias parlent de tout : seuls les articles qui citent vos mots-clés ou vos concurrents sont gardés.
+          </span>
         )}
         {emptySources > 0 && (
           <Notice>
