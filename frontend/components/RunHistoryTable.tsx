@@ -19,7 +19,7 @@ export default function RunHistoryTable({ runs }: { runs: RunItem[] }) {
           {runs.length === 0 ? (
             <tr>
               <td colSpan={6} style={{ color: "#64748B", textAlign: "center" }}>
-                Aucune exécution lancée dans cette session. Cliquez sur « Collecter maintenant ».
+                Aucune collecte lancée pour ce projet. Cliquez sur « Collecter maintenant ».
               </td>
             </tr>
           ) : (

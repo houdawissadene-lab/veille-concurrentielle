@@ -1,16 +1,21 @@
 "use client";
 
 // État partagé entre les 5 pages : configuration saisie, résultats et historique.
-// Provisoire : l'état vit dans le navigateur tant que l'API ne sauvegarde pas les projets.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+// Les projets (réglages, historique, documents) sont enregistrés par l'API.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
-import { getAlerts, getResults, getSources, postCollect, splitList } from "./api";
+import {
+  ApiError, getAlerts, getProjects, getResults, getSources, postCollect, postProject, putProject, removeProject,
+  splitList,
+} from "./api";
 import {
   EMPTY_SNAPSHOT,
   type AlertItem,
   type AlertLevel,
   type CollectResponse,
   type DashboardSource,
+  type ProjectApi,
+  type ProjectBody,
   type RunItem,
   type Snapshot,
   type SourcesInfo,
@@ -18,13 +23,64 @@ import {
 
 const ALL_LEVELS: AlertLevel[] = ["baisse", "variation", "opportunite"];
 const SEEN_KEY = "radar-alertes-lues";
+const ACTIVE_KEY = "radar-projet-actif";
+const SAVE_DELAY_MS = 600;
+
+/** Projet tel que saisi à l'écran : les listes restent en texte pendant la frappe. */
+export type Project = {
+  id: string;
+  name: string;
+  goal: string;
+  theme: string;
+  keywordsText: string;
+  competitorsText: string;
+  sourceTypes: string[];
+  customUrlType: "html" | "rss";
+  urlsInput: string;
+  socialPlatforms: string[];
+  runs: RunItem[];
+  documentCount: number;
+};
+
+type ProjectPatch = Partial<Omit<Project, "id" | "runs" | "documentCount">>;
+
+function fromApi(p: ProjectApi): Project {
+  return {
+    id: p.id, name: p.name, goal: p.goal, theme: p.theme,
+    keywordsText: p.keywords.join(", "), competitorsText: p.competitors.join(", "),
+    sourceTypes: p.source_types, customUrlType: p.custom_url_type, urlsInput: p.urls.join("\n"),
+    socialPlatforms: p.social_platforms, runs: p.runs, documentCount: p.document_count ?? 0,
+  };
+}
+
+function toBody(p: Project): ProjectBody {
+  return {
+    name: p.name, goal: p.goal, theme: p.theme,
+    keywords: splitList(p.keywordsText, ","), competitors: splitList(p.competitorsText, ","),
+    source_types: p.sourceTypes, custom_url_type: p.customUrlType, urls: splitList(p.urlsInput, "\n"),
+    social_platforms: p.socialPlatforms,
+  };
+}
+
+const DEFAULT_GOAL = "Surveiller les concurrents et trouver des opportunités";
+const DEFAULT_THEME = "Stratégie de prix";
+const NO_RUNS: RunItem[] = [];
 
 export const API_DOWN_MESSAGE =
   "Backend non connecté (lancez uvicorn src.presentation.api:app --reload sur le port 8000).";
 
 type VeilleState = {
+  projects: Project[];
+  /** Projet actif ; vide tant que l'API n'a pas répondu. */
+  projectId: string;
   project: string;
-  setProject: (v: string) => void;
+  selectProject: (id: string) => void;
+  /** Ces trois actions lèvent une ApiError avec un message lisible en cas de refus. */
+  createProject: (name: string, keywordsText: string, competitorsText: string) => Promise<void>;
+  renameProject: (id: string, name: string) => Promise<void>;
+  deleteProject: (id: string) => Promise<void>;
+  /** Change après chaque collecte : sert à recharger les écrans. */
+  dataVersion: number;
   searchQuery: string;
   setSearchQuery: (v: string) => void;
   darkMode: boolean;
@@ -79,36 +135,115 @@ function toggle(list: string[], value: string): string[] {
 }
 
 export function VeilleProvider({ children }: { children: React.ReactNode }) {
-  const [project, setProject] = useState("Électronique Maroc");
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [darkMode, setDarkMode] = useState(false);
+  const [dataVersion, setDataVersion] = useState(0);
 
-  const [goal, setGoal] = useState("Surveiller les concurrents et trouver des opportunités");
-  const [theme, setTheme] = useState("Stratégie de prix");
-  const [keywordsText, setKeywordsText] = useState("AI, cloud, pricing, features");
-  const [competitorsText, setCompetitorsText] = useState("");
-  const [sourceTypes, setSourceTypes] = useState<string[]>(["rss", "html"]);
-  const [customUrlType, setCustomUrlType] = useState<"html" | "rss">("html");
-  const [urlsInput, setUrlsInput] = useState("");
-  const [socialPlatforms, setSocialPlatforms] = useState<string[]>([]);
+  // Toujours à jour, même dans une fonction lancée avant un changement de projet.
+  const activeIdRef = useRef("");
+  activeIdRef.current = projectId;
+  const projectsRef = useRef<Project[]>([]);
+  projectsRef.current = projects;
+  const unsaved = useRef(new Set<string>());
+
+  const active = projects.find((p) => p.id === projectId);
 
   const [snapshot, setSnapshot] = useState<Snapshot>(EMPTY_SNAPSHOT);
-  const [runHistory, setRunHistory] = useState<RunItem[]>([]);
+  const runHistory = active?.runs ?? NO_RUNS;
   const [isCollecting, setIsCollecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [lastCollect, setLastCollect] = useState<VeilleState["lastCollect"]>(null);
+  const [lastCollects, setLastCollects] = useState<Record<string, VeilleState["lastCollect"]>>({});
+  const lastCollect = lastCollects[projectId] ?? null;
   const [sourcesInfo, setSourcesInfo] = useState<SourcesInfo | null>(null);
 
   useEffect(() => {
-    getResults()
-      .then((data) => {
-        setSnapshot(data);
+    getProjects()
+      .then((list) => {
+        setProjects(list.map(fromApi));
+        const saved = localStorage.getItem(ACTIVE_KEY);
+        setProjectId(list.some((p) => p.id === saved) ? saved! : list[0].id);
         setErrorMsg("");
       })
       .catch(() => setErrorMsg(API_DOWN_MESSAGE));
     getSources()
       .then(setSourcesInfo)
       .catch(() => setSourcesInfo(null));
+  }, []);
+
+  // Charge les documents du projet actif, sans jamais montrer ceux d'un autre.
+  useEffect(() => {
+    if (!projectId) return;
+    localStorage.setItem(ACTIVE_KEY, projectId);
+    let cancelled = false;
+    setSnapshot(EMPTY_SNAPSHOT);
+    getResults(projectId)
+      .then((data) => !cancelled && setSnapshot(data))
+      .catch(() => !cancelled && setErrorMsg(API_DOWN_MESSAGE));
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  // Enregistre les réglages modifiés peu après la dernière frappe.
+  useEffect(() => {
+    if (!unsaved.current.size) return;
+    const timer = setTimeout(() => {
+      const ids = Array.from(unsaved.current);
+      unsaved.current.clear();
+      ids.forEach((id) => {
+        const p = projectsRef.current.find((x) => x.id === id);
+        if (p) {
+          putProject(id, toBody(p)).catch(() => {
+            unsaved.current.add(id);
+            setErrorMsg("Les réglages du projet n'ont pas pu être enregistrés. Vérifiez que l'API tourne.");
+          });
+        }
+      });
+    }, SAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [projects]);
+
+  const update = useCallback((patch: ProjectPatch | ((p: Project) => ProjectPatch)) => {
+    const id = activeIdRef.current;
+    if (!id) return;
+    unsaved.current.add(id);
+    setProjects((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, ...(typeof patch === "function" ? patch(p) : patch) } : p)),
+    );
+  }, []);
+
+  const createProject = useCallback(async (name: string, keywordsText: string, competitorsText: string) => {
+    const created = await postProject({
+      name, goal: DEFAULT_GOAL, theme: DEFAULT_THEME,
+      keywords: splitList(keywordsText, ","), competitors: splitList(competitorsText, ","),
+      source_types: ["rss", "html"], custom_url_type: "html", urls: [], social_platforms: [],
+    });
+    setProjects((prev) => [...prev, fromApi(created)]);
+    setProjectId(created.id);
+  }, []);
+
+  const renameProject = useCallback(async (id: string, name: string) => {
+    const p = projectsRef.current.find((x) => x.id === id);
+    if (!p) return;
+    const saved = await putProject(id, { ...toBody(p), name });
+    setProjects((prev) => prev.map((x) => (x.id === id ? { ...x, name: saved.name } : x)));
+  }, []);
+
+  const deleteProject = useCallback(async (id: string) => {
+    unsaved.current.delete(id);
+    await removeProject(id);
+    const list = (await getProjects()).map(fromApi);
+    // Les réglages en cours de saisie des autres projets priment sur la version enregistrée.
+    setProjects((prev) => list.map((p) => prev.find((x) => x.id === p.id && x.id !== id) ?? p));
+    if (activeIdRef.current === id) {
+      // Même identifiant recréé (premier projet) : l'effet ne se relance pas, on vide donc ici.
+      setSnapshot(EMPTY_SNAPSHOT);
+      setProjectId(list[0].id);
+    }
+    setLastCollects((prev) => ({ ...prev, [id]: null }));
+    setDataVersion((v) => v + 1);
   }, []);
 
   const [dataSource, setDataSource] = useState<DashboardSource>("stockage");
@@ -129,12 +264,13 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
 
   // Recalcule les alertes quand les règles, la source ou les données changent.
   useEffect(() => {
+    if (!projectId) return;
     if (!alertLevels.length) {
       setAlerts([]);
       return;
     }
     let cancelled = false;
-    getAlerts(dataSource, alertThreshold, alertLevels)
+    getAlerts(projectId, dataSource, alertThreshold, alertLevels)
       .then((r) => {
         if (cancelled) return;
         setAlerts(r.alerts);
@@ -145,70 +281,86 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [dataSource, alertThreshold, alertLevels, runHistory.length]);
+  }, [projectId, dataSource, alertThreshold, alertLevels, dataVersion]);
 
-  const unreadAlerts = alerts.filter((a) => !seenIds.includes(a.id)).length;
+  const unreadAlerts = alerts.filter((a) => !seenIds.includes(`${projectId}:${a.id}`)).length;
   const markAlertsRead = useCallback(() => {
     setSeenIds((prev) => {
-      const next = Array.from(new Set([...prev, ...alerts.map((a) => a.id)]));
+      const next = Array.from(new Set([...prev, ...alerts.map((a) => `${projectId}:${a.id}`)]));
       localStorage.setItem(SEEN_KEY, JSON.stringify(next));
       return next;
     });
-  }, [alerts]);
+  }, [alerts, projectId]);
 
   useEffect(() => {
     document.body.classList.toggle("dark", darkMode);
   }, [darkMode]);
 
   const collect = useCallback(async () => {
-    const keywords = splitList(keywordsText, ",");
-    const urls = splitList(urlsInput, "\n");
-    if (!keywords.length || !sourceTypes.length) return;
+    const p = projectsRef.current.find((x) => x.id === activeIdRef.current);
+    if (!p) return;
+    const { name: _name, ...settings } = toBody(p);
+    if (!settings.keywords.length || !settings.source_types.length) {
+      setErrorMsg("Indiquez au moins un mot-clé et un type de source dans Configurer.");
+      return;
+    }
 
     setIsCollecting(true);
     setErrorMsg("");
     try {
-      const data = await postCollect({
-        goal,
-        theme,
-        keywords,
-        competitors: splitList(competitorsText, ","),
-        source_types: sourceTypes,
-        custom_url_type: customUrlType,
-        urls: urls.length ? urls : null,
-        social_platforms: socialPlatforms.length ? socialPlatforms : null,
-      });
-      setSnapshot(data.snapshot);
-      setRunHistory((prev) => [data.run, ...prev]);
-      setLastCollect({
-        keywords: data.keywords,
-        keyword_matches: data.keyword_matches,
-        ignored_settings: data.ignored_settings,
-        sources: data.sources,
-      });
-    } catch {
-      setErrorMsg("Erreur lors de la collecte. Vérifiez que l'API tourne sur le port 8000.");
+      const data = await postCollect({ ...settings, project_id: p.id });
+      // L'utilisateur a pu changer de projet pendant la collecte.
+      if (activeIdRef.current === p.id) setSnapshot(data.snapshot);
+      setProjects((prev) =>
+        prev.map((x) =>
+          x.id === p.id ? { ...x, runs: [data.run, ...x.runs], documentCount: data.snapshot.clean_count } : x,
+        ),
+      );
+      setLastCollects((prev) => ({
+        ...prev,
+        [p.id]: {
+          keywords: data.keywords,
+          keyword_matches: data.keyword_matches,
+          ignored_settings: data.ignored_settings,
+          sources: data.sources,
+        },
+      }));
+      setDataVersion((v) => v + 1);
+    } catch (e) {
+      setErrorMsg(
+        e instanceof ApiError
+          ? `La collecte a été refusée : ${e.message}`
+          : "Erreur lors de la collecte. Vérifiez que l'API est lancée.",
+      );
     } finally {
       setIsCollecting(false);
     }
-  }, [goal, theme, keywordsText, competitorsText, sourceTypes, customUrlType, urlsInput, socialPlatforms]);
+  }, []);
 
   const value = useMemo<VeilleState>(
     () => ({
-      project, setProject, searchQuery, setSearchQuery,
+      projects, projectId, project: active?.name ?? "", selectProject: setProjectId,
+      createProject, renameProject, deleteProject, dataVersion,
+      searchQuery, setSearchQuery,
       darkMode, toggleDarkMode: () => setDarkMode((d) => !d),
-      goal, setGoal, theme, setTheme, keywordsText, setKeywordsText,
-      competitorsText, setCompetitorsText,
-      sourceTypes, toggleSourceType: (t) => setSourceTypes((prev) => toggle(prev, t)),
-      customUrlType, setCustomUrlType, urlsInput, setUrlsInput,
-      socialPlatforms, toggleSocial: (p) => setSocialPlatforms((prev) => toggle(prev, p)),
+      goal: active?.goal ?? "", setGoal: (goal) => update({ goal }),
+      theme: active?.theme ?? DEFAULT_THEME, setTheme: (theme) => update({ theme }),
+      keywordsText: active?.keywordsText ?? "", setKeywordsText: (keywordsText) => update({ keywordsText }),
+      competitorsText: active?.competitorsText ?? "",
+      setCompetitorsText: (competitorsText) => update({ competitorsText }),
+      sourceTypes: active?.sourceTypes ?? [],
+      toggleSourceType: (t) => update((p) => ({ sourceTypes: toggle(p.sourceTypes, t) })),
+      customUrlType: active?.customUrlType ?? "html", setCustomUrlType: (customUrlType) => update({ customUrlType }),
+      urlsInput: active?.urlsInput ?? "", setUrlsInput: (urlsInput) => update({ urlsInput }),
+      socialPlatforms: active?.socialPlatforms ?? [],
+      toggleSocial: (p) => update((x) => ({ socialPlatforms: toggle(x.socialPlatforms, p) })),
       snapshot, runHistory, isCollecting, errorMsg, collect, lastCollect, sourcesInfo,
       dataSource, setDataSource, alertThreshold, setAlertThreshold,
       alertLevels, toggleAlertLevel: (l) => setAlertLevels((prev) => toggle(prev, l) as AlertLevel[]),
       alerts, alertsWeek, alertsError, unreadAlerts, markAlertsRead,
     }),
-    [project, searchQuery, darkMode, goal, theme, keywordsText, competitorsText, sourceTypes, customUrlType,
-     urlsInput, socialPlatforms, snapshot, runHistory, isCollecting, errorMsg, collect, lastCollect, sourcesInfo,
+    [projects, projectId, active, createProject, renameProject, deleteProject, dataVersion, update,
+     searchQuery, darkMode, snapshot, runHistory, isCollecting, errorMsg, collect, lastCollect, sourcesInfo,
      dataSource, alertThreshold, alertLevels, alerts, alertsWeek, alertsError, unreadAlerts, markAlertsRead],
   );
 

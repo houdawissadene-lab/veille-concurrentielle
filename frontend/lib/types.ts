@@ -27,16 +27,29 @@ export type Snapshot = {
   documents: DocItem[];
 };
 
-export type CollectRequest = {
+// ── Projets (GET /api/projects) : réglages, historique et documents séparés ──
+
+export type ProjectSettings = {
   goal: string;
   theme: string;
   keywords: string[];
   competitors: string[];
   source_types: string[];
   custom_url_type: "html" | "rss";
-  urls: string[] | null;
-  social_platforms: string[] | null;
+  urls: string[];
+  social_platforms: string[];
 };
+
+export type ProjectBody = ProjectSettings & { name: string };
+
+export type ProjectApi = ProjectBody & {
+  id: string;
+  created_at: string;
+  runs: RunItem[];
+  document_count?: number;
+};
+
+export type CollectRequest = ProjectSettings & { project_id: string };
 
 export type CollectResponse = {
   run: RunItem;

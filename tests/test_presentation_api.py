@@ -129,7 +129,7 @@ def test_sources_listees_et_reglages_pris_en_charge(client):
 def test_collect_transmet_les_reglages_et_signale_les_ignores(client, monkeypatch):
     calls = []
 
-    def fake_run(keywords, sources, competitors):
+    def fake_run(keywords, sources, competitors, watch_id):
         calls.append((sources, competitors))
         return [{"name": s.name, "type": s.type, "url": s.url, "documents": 0} for s in sources]
 
@@ -178,7 +178,7 @@ def test_dashboard_stockage_ignore_semaine_en_cours(monkeypatch):
     bundles = [{"source_url": f"https://example.org/{i}", "published_at": day,
                 "document_record": {"keywords_found": ["adidas"]}}
                for i, day in enumerate(["2026-12-14T08:00:00", "2026-12-15T08:00:00", "2026-12-21T08:00:00"])]
-    monkeypatch.setattr(services, "load_bundles", lambda storage=None: bundles)
+    monkeypatch.setattr(services, "load_bundles", lambda *args: bundles)
     data = services.dashboard("stockage", today=date(2026, 12, 21))
     assert data["current_week"] == "2026-W52"
     assert data["reference_week"] == "2026-W51"

@@ -4,6 +4,7 @@ La couche Présentation ne calcule aucune analyse : elle lit le stockage
 (Membre 1) et passe les données à la couche Intelligence (Membre 4).
 """
 import logging
+from contextlib import contextmanager
 from datetime import date
 from typing import Any
 
@@ -11,36 +12,46 @@ from src.common.models import CleanDocument
 from src.intelligence.analyzer import keyword_trends
 from src.intelligence.demo_data import make_demo_bundles
 from src.intelligence.report import analyze_processed_bundles
+from src.presentation.projects import DEFAULT_ID, list_projects
 from src.storage.database import Storage
 
 logger = logging.getLogger(__name__)
 
 
-def load_documents(storage: Storage | None = None) -> tuple[list, list[CleanDocument]]:
-    """Renvoie (documents bruts, documents nettoyés) depuis le stockage."""
+@contextmanager
+def open_storage(storage: Storage | None = None):
+    """Stockage fourni par l'appelant, sinon ouvert puis fermé ici."""
     own_storage = storage is None
     storage = storage or Storage()
     try:
-        return storage.load_raw(), storage.load_clean()
+        yield storage
     finally:
         if own_storage:
             storage.close()
 
 
-def load_bundles(storage: Storage | None = None) -> list[dict[str, Any]]:
-    """Documents traités, avec leur concurrent, au format de l'Intelligence."""
-    own_storage = storage is None
-    storage = storage or Storage()
-    try:
-        return storage.load_bundles()
-    finally:
-        if own_storage:
-            storage.close()
+def load_documents(storage: Storage | None = None,
+                   project_id: str = DEFAULT_ID) -> tuple[list, list[CleanDocument]]:
+    """Renvoie (documents bruts, documents nettoyés) d'un projet."""
+    with open_storage(storage) as s:
+        return s.load_raw(project_id), s.load_clean(project_id)
 
 
-def snapshot(storage: Storage | None = None) -> dict[str, Any]:
+def load_bundles(storage: Storage | None = None, project_id: str = DEFAULT_ID) -> list[dict[str, Any]]:
+    """Documents traités d'un projet, avec leurs concurrents, au format de l'Intelligence."""
+    with open_storage(storage) as s:
+        return s.load_bundles(project_id)
+
+
+def projects_with_counts() -> list[dict[str, Any]]:
+    """Projets et nombre de documents de chacun, pour l'écran Projets."""
+    with open_storage() as s:
+        return [{**p, "document_count": len(s.load_bundles(p["id"]))} for p in list_projects(s)]
+
+
+def snapshot(storage: Storage | None = None, project_id: str = DEFAULT_ID) -> dict[str, Any]:
     """Compteurs de collecte et documents nettoyés, pour l'écran Collecter."""
-    raw_docs, clean_docs = load_documents(storage)
+    raw_docs, clean_docs = load_documents(storage, project_id)
     raw_count, clean_count = len(raw_docs), len(clean_docs)
     return {
         "raw_count": raw_count,
@@ -74,16 +85,16 @@ def reference_week(weeks: list[str], today: date | None = None) -> str | None:
 
 
 def dashboard(source: str = "stockage", storage: Storage | None = None,
-              today: date | None = None) -> dict[str, Any]:
+              today: date | None = None, project_id: str = DEFAULT_ID) -> dict[str, Any]:
     """Résultats de l'Intelligence pour le tableau de bord.
 
     source = "demo" : données fictives du Membre 4 (aucune base nécessaire).
-    source = "stockage" : documents réellement collectés.
+    source = "stockage" : documents réellement collectés pour ce projet.
     """
     if source == "demo":
         bundles = make_demo_bundles()
     else:
-        bundles = load_bundles(storage)
+        bundles = load_bundles(storage, project_id)
         if not bundles:
             logger.warning("Aucun document collecté : tableau de bord vide")
     report = analyze_processed_bundles(bundles)

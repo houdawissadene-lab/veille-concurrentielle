@@ -21,7 +21,8 @@ export default function ConfigurerPage() {
 
   return (
     <Card>
-      <h1>Configurer la veille</h1>
+      <h1>Configurer — {v.project}</h1>
+      <span className="muted">Ces réglages sont propres à ce projet et enregistrés automatiquement.</span>
       <Notice>
         Avec « rss » coché, une collecte cherche vos mots-clés et vos concurrents dans Google News et dans les flux de
         médias du projet (data/medias.json), en plus des sources déclarées. L&apos;objectif et le thème sont seulement
@@ -41,13 +42,13 @@ export default function ConfigurerPage() {
       </label>
       <label className="field">
         Mots-clés (séparés par des virgules)
-        <input value={v.keywordsText} onChange={(e) => v.setKeywordsText(e.target.value)} />
+        <input value={v.keywordsText} placeholder="Par exemple : adidas samba, adidas" onChange={(e) => v.setKeywordsText(e.target.value)} />
       </label>
       <label className="field">
         Concurrents à repérer (séparés par des virgules, optionnel)
         <input
           value={v.competitorsText}
-          placeholder="Nike, Puma"
+          placeholder="Par exemple : Nike, Puma"
           onChange={(e) => v.setCompetitorsText(e.target.value)}
         />
       </label>

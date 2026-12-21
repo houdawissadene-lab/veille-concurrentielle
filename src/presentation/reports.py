@@ -13,6 +13,9 @@ from typing import Any, Iterable
 
 from fpdf import FPDF
 
+# Classements techniques du traitement, sans intérêt pour un lecteur.
+TECHNICAL_TOPICS = ("Matched Keywords", "Uncategorized")
+
 logger = logging.getLogger(__name__)
 
 CSV_FIELDS = ["title", "source", "url", "published", "keywords", "content"]
@@ -293,7 +296,7 @@ def build_pdf(project: str, dashboard: dict[str, Any], alerts: list[dict[str, An
             for p in competitors:
                 prices = " · ".join(f"{s['average']:.1f} {cur} ({s['min']:.0f}-{s['max']:.0f})"
                                     for cur, s in p.get("price_stats_by_currency", {}).items()) or "-"
-                topics = ", ".join(list(p.get("topics", {}))[:3])
+                topics = ", ".join([t for t in p.get("topics", {}) if t not in TECHNICAL_TOPICS][:3]) or "-"
                 rows.append([p["competitor"], p["document_count"], topics, prices])
             pdf.table(["Concurrent", "Documents", "Thèmes principaux", "Prix moyen (min-max)"], rows,
                       [35, 22, 70, 53])

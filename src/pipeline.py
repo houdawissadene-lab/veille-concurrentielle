@@ -96,11 +96,12 @@ def _parse_date(text: str) -> str | None:
 
 
 def run(keywords: list[str], sources: list[Source] | None = None,
-        competitors: list[str] | None = None) -> list[dict]:
+        competitors: list[str] | None = None, watch_id: str = "web_ui") -> list[dict]:
     """Utilisé par la page web : collecte puis même pipeline que le terminal.
 
     sources : sources à interroger (par défaut, celles de sources.json).
     competitors : noms à repérer dans les textes.
+    watch_id : projet auquel rattacher les documents.
     Les flux de médias (type "media") parlent de tout : on n'en garde que les
     articles qui citent un mot-clé ou un concurrent.
     Renvoie, pour chaque source, le nombre de documents lus et gardés.
@@ -118,7 +119,7 @@ def run(keywords: list[str], sources: list[Source] | None = None,
         summary.append({"name": source.name, "type": source.type, "url": source.url,
                         "read": read, "documents": len(docs)})
         items += [
-            {"watch_id": "web_ui", "keywords": keywords,
+            {"watch_id": watch_id, "keywords": keywords,
              "source": {"name": doc.source, "type": source.type, "url": doc.url,
                         "collected_at": datetime.now(timezone.utc).isoformat()},
              "raw_payload": {"title": doc.title, "body": doc.content,

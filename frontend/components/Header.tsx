@@ -4,8 +4,6 @@ import Link from "next/link";
 
 import { useVeille } from "@/lib/veille-context";
 
-const PROJECTS = ["Électronique Maroc", "Hôtels Marrakech", "Offres d'emploi data"];
-
 const iconButton: React.CSSProperties = {
   width: 44,
   height: 44,
@@ -18,7 +16,7 @@ const iconButton: React.CSSProperties = {
 
 /** En-tête Radar Marché : projet, recherche, alertes, mode sombre. */
 export default function Header() {
-  const { project, setProject, searchQuery, setSearchQuery, toggleDarkMode, unreadAlerts } = useVeille();
+  const { projects, projectId, selectProject, searchQuery, setSearchQuery, toggleDarkMode, unreadAlerts } = useVeille();
 
   return (
     <header style={{ background: "#FFFFFF", padding: "14px 32px", borderBottom: "1px solid #E7E3DA" }}>
@@ -39,12 +37,14 @@ export default function Header() {
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "#6B6578" }}>
           Projet
           <select
-            value={project}
-            onChange={(e) => setProject(e.target.value)}
-            style={{ fontSize: 14, fontWeight: 600, padding: "8px 12px", border: "none", borderRadius: 8, background: "#F1EEFC", color: "#3A2399" }}
+            value={projectId}
+            onChange={(e) => selectProject(e.target.value)}
+            style={{ maxWidth: 240, fontSize: 14, fontWeight: 600, padding: "8px 12px", border: "none", borderRadius: 8, background: "#F1EEFC", color: "#3A2399" }}
           >
-            {PROJECTS.map((p) => (
-              <option key={p}>{p}</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
             ))}
           </select>
         </label>

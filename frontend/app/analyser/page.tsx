@@ -17,6 +17,13 @@ import { API_DOWN_MESSAGE, useFilteredDocs, useVeille } from "@/lib/veille-conte
 const MAX_WEEKS = 13;
 const DOCS_PAGE = 20;
 
+/** Classements techniques du traitement, sans intérêt pour un lecteur. */
+const TECHNICAL_TOPICS = ["Matched Keywords", "Uncategorized"];
+
+function realTopics(topics: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(Object.entries(topics).filter(([t]) => !TECHNICAL_TOPICS.includes(t)));
+}
+
 const SOURCE_LABELS: Record<DashboardSource, string> = {
   stockage: "Données collectées",
   demo: "Démo (fictive)",
@@ -39,7 +46,7 @@ function priceCell(p: CompetitorProfile): string {
 }
 
 export default function AnalyserPage() {
-  const { runHistory, snapshot, dataSource: source, setDataSource: setSource } = useVeille();
+  const { projectId, dataVersion, snapshot, dataSource: source, setDataSource: setSource } = useVeille();
   const docs = useFilteredDocs();
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
@@ -47,11 +54,12 @@ export default function AnalyserPage() {
   const [docLimit, setDocLimit] = useState(DOCS_PAGE);
   const [competitor, setCompetitor] = useState("");
 
-  // Recharge quand on change de source ou après une nouvelle collecte.
+  // Recharge quand on change de projet ou de source ou après une nouvelle collecte.
   useEffect(() => {
+    if (!projectId) return;
     let cancelled = false;
     setLoading(true);
-    getDashboard(source)
+    getDashboard(projectId, source)
       .then((d) => {
         if (cancelled) return;
         setData(d);
@@ -67,7 +75,7 @@ export default function AnalyserPage() {
     return () => {
       cancelled = true;
     };
-  }, [source, runHistory.length]);
+  }, [projectId, source, dataVersion]);
 
   // Semaines complétées à 0 par l'Intelligence ; on s'arrête à la dernière semaine terminée.
   const allWeeks = data ? Object.keys(data.weekly_keyword_changes).sort() : [];
@@ -79,6 +87,7 @@ export default function AnalyserPage() {
   );
   const lastChanges = lastWeek && data ? Object.entries(data.weekly_keyword_changes[lastWeek]) : [];
   const profiles = data?.competitors.competitors ?? [];
+  const showTopics = profiles.some((p) => Object.keys(realTopics(p.topics)).length > 0);
   const swot = data && competitor ? data.swot_by_competitor[competitor] : undefined;
   const av = data?.availability;
   // Mots-clés : ceux des tendances hebdomadaires, sinon ceux des documents collectés (sans date).
@@ -223,7 +232,7 @@ export default function AnalyserPage() {
                   <tr>
                     <th scope="col">Concurrent</th>
                     <th scope="col">Documents</th>
-                    <th scope="col">Thèmes principaux</th>
+                    {showTopics && <th scope="col">Thèmes principaux</th>}
                     {av.prices && <th scope="col">Prix moyen (min–max)</th>}
                     <th scope="col">Dernière publication</th>
                   </tr>
@@ -233,7 +242,7 @@ export default function AnalyserPage() {
                     <tr key={p.competitor} style={p.competitor === competitor ? { background: "#FBFAF7" } : undefined}>
                       <td style={{ fontWeight: p.competitor === competitor ? 700 : 400 }}>{p.competitor}</td>
                       <td>{p.document_count}</td>
-                      <td>{topEntries(p.topics, 3)}</td>
+                      {showTopics && <td>{topEntries(realTopics(p.topics), 3)}</td>}
                       {av.prices && <td>{priceCell(p)}</td>}
                       <td>{formatDate(p.latest_publication)}</td>
                     </tr>
