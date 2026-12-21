@@ -32,12 +32,18 @@ def test_dashboard_demo_contient_concurrents_et_swot(client):
     assert data["competitors"]["competitor_count"] == 2
     assert set(data["swot_by_competitor"]) == {"AtlasTech", "NovaData"}
     assert data["weekly_keyword_changes"]
+    assert data["availability"] == {
+        "documents": True, "dates": True, "competitors": True, "prices": True}
+    assert data["latest_publication"].startswith("2026-12-14")
 
 
 def test_dashboard_stockage_vide(client):
     data = client.get("/api/dashboard").json()
     assert data["document_count"] == 0
     assert data["weekly_keyword_counts"] == {}
+    assert data["availability"] == {
+        "documents": False, "dates": False, "competitors": False, "prices": False}
+    assert data["latest_publication"] is None
 
 
 def test_dashboard_source_inconnue_refusee(client):
@@ -79,3 +85,10 @@ def test_documents_to_bundles_garde_mots_cles_et_dates():
     assert bundle["document_record"]["keywords_found"] == ["cloud"]
     assert bundle["published_at"] == "2026-12-14T08:00:00"
     assert bundle["competitor"] is None
+
+
+def test_availability_documents_sans_prix_ni_concurrent():
+    doc = CleanDocument("Flux", "https://example.org/a", "Titre", "Texte",
+                        "2026-12-14T08:00:00", ["cloud"])
+    result = services.availability(services.documents_to_bundles([doc]))
+    assert result == {"documents": True, "dates": True, "competitors": False, "prices": False}

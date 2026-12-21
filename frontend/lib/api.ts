@@ -1,5 +1,5 @@
 // Appels vers l'API Python. Le frontend ne parle jamais directement au pipeline.
-import type { CollectRequest, CollectResponse, Snapshot } from "./types";
+import type { CollectRequest, CollectResponse, Dashboard, DashboardSource, Snapshot } from "./types";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -21,6 +21,10 @@ export function postCollect(body: CollectRequest): Promise<CollectResponse> {
   });
 }
 
+export function getDashboard(source: DashboardSource): Promise<Dashboard> {
+  return request<Dashboard>(`/api/dashboard?source=${source}`);
+}
+
 export const csvExportUrl = `${API_BASE}/api/export/csv`;
 
 /** Découpe un texte en liste, sans éléments vides. */
@@ -29,4 +33,16 @@ export function splitList(text: string, separator: string | RegExp): string[] {
     .split(separator)
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+/** Date ISO → JJ/MM/AAAA (affichage). */
+export function formatDate(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("fr-FR");
+}
+
+/** Nombre au format français, avec n décimales au plus. */
+export function formatNumber(value: number, decimals = 1): string {
+  return value.toLocaleString("fr-FR", { maximumFractionDigits: decimals });
 }

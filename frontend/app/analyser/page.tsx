@@ -1,35 +1,256 @@
 "use client";
 
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
 import Card from "@/components/Card";
-import { useFilteredDocs, useVeille } from "@/lib/veille-context";
+import KpiCard, { KpiGrid } from "@/components/KpiCard";
+import Notice from "@/components/Notice";
+import SwotGrid from "@/components/SwotGrid";
+import TrendStatus from "@/components/TrendStatus";
+import WeeklyTrendChart from "@/components/WeeklyTrendChart";
+import { formatDate, formatNumber, getDashboard } from "@/lib/api";
+import type { CompetitorProfile, Dashboard, DashboardSource } from "@/lib/types";
+import { API_DOWN_MESSAGE, useFilteredDocs, useVeille } from "@/lib/veille-context";
+
+const SOURCE_LABELS: Record<DashboardSource, string> = {
+  stockage: "Données collectées",
+  demo: "Démo (fictive)",
+};
+
+function topEntries(record: Record<string, number>, n: number): string {
+  return Object.entries(record)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, n)
+    .map(([k]) => k)
+    .join(", ");
+}
+
+function priceCell(p: CompetitorProfile): string {
+  const entries = Object.entries(p.price_stats_by_currency);
+  if (!entries.length) return "—";
+  return entries
+    .map(([cur, s]) => `${formatNumber(s.average)} ${cur} (${formatNumber(s.min)}–${formatNumber(s.max)})`)
+    .join(" · ");
+}
 
 export default function AnalyserPage() {
-  const { snapshot } = useVeille();
+  const { runHistory, snapshot } = useVeille();
   const docs = useFilteredDocs();
+  const [source, setSource] = useState<DashboardSource>("stockage");
+  const [data, setData] = useState<Dashboard | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [competitor, setCompetitor] = useState("");
+
+  // Recharge quand on change de source ou après une nouvelle collecte.
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    getDashboard(source)
+      .then((d) => {
+        if (cancelled) return;
+        setData(d);
+        setError("");
+        setCompetitor((current) =>
+          d.competitors.competitors.some((c) => c.competitor === current)
+            ? current
+            : d.competitors.competitors[0]?.competitor ?? "",
+        );
+      })
+      .catch(() => !cancelled && setError(API_DOWN_MESSAGE))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [source, runHistory.length]);
+
+  const weeks = data ? Object.keys(data.weekly_keyword_changes) : [];
+  const lastWeek = weeks[weeks.length - 1];
+  const lastChanges = lastWeek && data ? Object.entries(data.weekly_keyword_changes[lastWeek]) : [];
+  const profiles = data?.competitors.competitors ?? [];
+  const swot = data && competitor ? data.swot_by_competitor[competitor] : undefined;
+  const av = data?.availability;
+  // Mots-clés : ceux des tendances hebdomadaires, sinon ceux des documents collectés (sans date).
+  const weeklyKeywords = new Set(weeks.flatMap((w) => Object.keys(data!.weekly_keyword_changes[w])));
+  const keywordCount = weeklyKeywords.size || (source === "stockage" ? Object.keys(snapshot.trends).length : 0);
+
   return (
-    <Card>
-      <h1>Analyser — Tendances & Documents</h1>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        {Object.entries(snapshot.trends).map(([kw, count]) => (
-          <span key={kw} style={{ background: "#F1EEFC", color: "#3A2399", padding: "6px 12px", borderRadius: 999, fontSize: 13, fontWeight: 600 }}>
-            {kw} : {count}
-          </span>
-        ))}
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {docs.map((d) => (
-          <div key={d.url || d.title} className="kpi">
-            <div style={{ fontWeight: 700 }}>
-              {d.title} <span style={{ fontWeight: 400, color: "#5E5870", fontSize: 13 }}>({d.source})</span>
-            </div>
-            <div style={{ fontSize: 12, color: "#4C2FC0", marginTop: 2 }}>{d.url}</div>
-            {d.keywords.length > 0 && (
-              <div style={{ fontSize: 12, color: "#5E5870", marginTop: 4 }}>Mots-clés : {d.keywords.join(", ")}</div>
-            )}
-            <p style={{ fontSize: 13, marginTop: 8 }}>{d.content}</p>
+    <>
+      <Card>
+        <div className="section-head">
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <h1>Tableau de bord</h1>
+            <span className="muted">
+              {data
+                ? `${SOURCE_LABELS[data.source]} · ${data.document_count} document(s) · publication la plus récente : ${formatDate(data.latest_publication)}`
+                : "Résultats de la couche Intelligence"}
+            </span>
           </div>
-        ))}
-      </div>
-    </Card>
+          <div className="segmented" role="group" aria-label="Données affichées">
+            {(Object.keys(SOURCE_LABELS) as DashboardSource[]).map((s) => (
+              <button key={s} type="button" aria-pressed={source === s} onClick={() => setSource(s)}>
+                {SOURCE_LABELS[s]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {error && <div className="error-banner" role="alert">{error}</div>}
+        {loading && !data && <p className="muted">Chargement…</p>}
+
+        {data && (
+          <KpiGrid columns={4}>
+            <KpiCard label="Documents analysés" value={data.document_count} />
+            <KpiCard label="Concurrents" value={data.competitors.competitor_count} />
+            <KpiCard label="Mots-clés suivis" value={keywordCount} />
+            <KpiCard label="Semaines couvertes" value={weeks.length} />
+          </KpiGrid>
+        )}
+
+        {data?.source === "demo" && (
+          <Notice>Données entièrement fictives (entreprises et liens d&apos;exemple), pour la démonstration.</Notice>
+        )}
+        {data && !av?.documents && (
+          <Notice
+            action={
+              <button type="button" className="btn-primary" style={{ minHeight: 0, padding: "8px 14px" }} onClick={() => setSource("demo")}>
+                Voir la démo
+              </button>
+            }
+          >
+            Aucun document collecté pour l&apos;instant. Lancez une collecte dans <Link href="/collecter">Collecter</Link>, ou
+            affichez la démo.
+          </Notice>
+        )}
+      </Card>
+
+      {data && av?.documents && (
+        <Card>
+          <div className="section-head">
+            <h2>Tendances des mots-clés par semaine</h2>
+            {lastWeek && <span className="muted">Dernière semaine : {lastWeek}</span>}
+          </div>
+          {av.dates && weeks.length > 0 ? (
+            <>
+              <WeeklyTrendChart counts={data.weekly_keyword_counts} />
+              <table className="t">
+                <thead>
+                  <tr>
+                    <th scope="col">Mot-clé</th>
+                    <th scope="col">Mentions ({lastWeek})</th>
+                    <th scope="col">Semaine précédente</th>
+                    <th scope="col">Variation</th>
+                    <th scope="col">Statut</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lastChanges
+                    .sort((a, b) => b[1].count - a[1].count)
+                    .map(([kw, c]) => (
+                      <tr key={kw}>
+                        <td>{kw}</td>
+                        <td>{c.count}</td>
+                        <td>{c.previous_count ?? "—"}</td>
+                        <td>
+                          {c.change === null
+                            ? "—"
+                            : `${c.change > 0 ? "+" : ""}${c.change}${c.pct_change === null ? "" : ` (${c.pct_change > 0 ? "+" : ""}${formatNumber(c.pct_change, 0)} %)`}`}
+                        </td>
+                        <td>
+                          <TrendStatus status={c.status} />
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </>
+          ) : (
+            <Notice>
+              Évolution masquée : aucun document n&apos;a de date de publication lisible. Vérifiez les sources dans{" "}
+              <Link href="/configurer">Configurer</Link>.
+            </Notice>
+          )}
+        </Card>
+      )}
+
+      {data && av?.documents && (
+        <Card>
+          <div className="section-head">
+            <h2>Concurrents</h2>
+            {profiles.length > 0 && (
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+                Concurrent
+                <select
+                  value={competitor}
+                  onChange={(e) => setCompetitor(e.target.value)}
+                  style={{ padding: "8px 12px", border: "1px solid #E7E3DA", borderRadius: 8 }}
+                >
+                  {profiles.map((p) => (
+                    <option key={p.competitor}>{p.competitor}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          {profiles.length === 0 ? (
+            <Notice>
+              Comparaison et SWOT masqués : aucun concurrent n&apos;est identifié dans les documents. Ajoutez des
+              concurrents dans <Link href="/configurer">Configurer</Link>.
+            </Notice>
+          ) : (
+            <>
+              <table className="t">
+                <thead>
+                  <tr>
+                    <th scope="col">Concurrent</th>
+                    <th scope="col">Documents</th>
+                    <th scope="col">Thèmes principaux</th>
+                    {av.prices && <th scope="col">Prix moyen (min–max)</th>}
+                    <th scope="col">Dernière publication</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {profiles.map((p) => (
+                    <tr key={p.competitor} style={p.competitor === competitor ? { background: "#FBFAF7" } : undefined}>
+                      <td style={{ fontWeight: p.competitor === competitor ? 700 : 400 }}>{p.competitor}</td>
+                      <td>{p.document_count}</td>
+                      <td>{topEntries(p.topics, 3)}</td>
+                      {av.prices && <td>{priceCell(p)}</td>}
+                      <td>{formatDate(p.latest_publication)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!av.prices && <Notice>Prix masqués : aucun document ne contient de prix.</Notice>}
+              <h2 style={{ margin: "8px 0 0", fontSize: 17 }}>SWOT — {competitor}</h2>
+              {swot ? <SwotGrid result={swot} /> : <p className="muted">Pas de SWOT pour ce concurrent.</p>}
+            </>
+          )}
+        </Card>
+      )}
+
+      {source === "stockage" && docs.length > 0 && (
+        <Card>
+          <h2 style={{ margin: 0, fontSize: 17 }}>Documents collectés ({docs.length})</h2>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {docs.map((d) => (
+              <div key={d.url || d.title} className="kpi">
+                <div style={{ fontWeight: 700 }}>
+                  {d.title} <span style={{ fontWeight: 400, color: "#5E5870", fontSize: 13 }}>({d.source})</span>
+                </div>
+                <a href={d.url} target="_blank" rel="noreferrer" className="source-link">
+                  {d.url}
+                </a>
+                {d.keywords.length > 0 && (
+                  <div style={{ fontSize: 12, color: "#5E5870", marginTop: 4 }}>Mots-clés : {d.keywords.join(", ")}</div>
+                )}
+                <p style={{ fontSize: 13, marginTop: 8 }}>{d.content}</p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+    </>
   );
 }

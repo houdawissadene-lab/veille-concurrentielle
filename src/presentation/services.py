@@ -84,4 +84,30 @@ def dashboard(source: str = "stockage", storage: Storage | None = None) -> dict[
             logger.warning("Aucun document collecté : tableau de bord vide")
     report = analyze_processed_bundles(bundles)
     logger.info("Tableau de bord calculé (%s, %d documents)", source, len(bundles))
-    return {"source": source, "document_count": len(bundles), **report}
+    return {
+        "source": source,
+        "document_count": len(bundles),
+        "availability": availability(bundles),
+        "latest_publication": latest_publication(bundles),
+        **report,
+    }
+
+
+def availability(bundles: list[dict[str, Any]]) -> dict[str, bool]:
+    """Indique quelles données sont présentes, pour masquer les blocs vides.
+
+    Simple contrôle de présence, pas une analyse. Provisoire : la liste des
+    analyses disponibles doit venir de la couche Intelligence (Membre 4).
+    """
+    return {
+        "documents": bool(bundles),
+        "dates": any(b.get("published_at") for b in bundles),
+        "competitors": any(b.get("competitor") for b in bundles),
+        "prices": any(b.get("price") is not None for b in bundles),
+    }
+
+
+def latest_publication(bundles: list[dict[str, Any]]) -> str | None:
+    """Date de publication la plus récente, pour l'indicateur de fraîcheur."""
+    dates = [str(b["published_at"]) for b in bundles if b.get("published_at")]
+    return max(dates) if dates else None

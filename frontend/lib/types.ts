@@ -50,3 +50,54 @@ export const EMPTY_SNAPSHOT: Snapshot = {
   trends: {},
   documents: [],
 };
+
+// ── Tableau de bord (GET /api/dashboard) : résultats de la couche Intelligence ──
+
+export type DashboardSource = "stockage" | "demo";
+
+export type KeywordChange = {
+  count: number;
+  previous_count: number | null;
+  change: number | null;
+  pct_change: number | null;
+  status: "initial" | "stable" | "hausse" | "baisse" | "nouveau";
+};
+
+export type PriceStats = { count: number; min: number; max: number; average: number };
+
+export type SourceRef = { record_id: string; title: string; url: string };
+
+export type CompetitorProfile = {
+  competitor: string;
+  document_count: number;
+  topics: Record<string, number>;
+  keywords: Record<string, number>;
+  price_stats_by_currency: Record<string, PriceStats>;
+  latest_publication: string | null;
+  sources: SourceRef[];
+};
+
+export type SwotFinding = { statement: string; source_ids: string[] };
+
+export type SwotResult = {
+  competitor: string;
+  swot: Record<"strengths" | "weaknesses" | "opportunities" | "threats", SwotFinding[]>;
+  sources: Record<string, { title: string; url: string }>;
+  requires_human_review: boolean;
+  method: string;
+};
+
+export type Dashboard = {
+  source: DashboardSource;
+  document_count: number;
+  availability: { documents: boolean; dates: boolean; competitors: boolean; prices: boolean };
+  latest_publication: string | null;
+  weekly_keyword_counts: Record<string, Record<string, number>>;
+  weekly_keyword_changes: Record<string, Record<string, KeywordChange>>;
+  competitors: {
+    competitor_count: number;
+    total_documents_with_competitor: number;
+    competitors: CompetitorProfile[];
+  };
+  swot_by_competitor: Record<string, SwotResult>;
+};
