@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
 import { DM_Sans } from "next/font/google";
+
+import ErrorBanner from "@/components/ErrorBanner";
+import Header from "@/components/Header";
+import StepNav from "@/components/StepNav";
+import { VeilleProvider } from "@/lib/veille-context";
+
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -8,18 +14,25 @@ const dmSans = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Radar Marché — Collecte et qualité des données",
+  title: "Radar Marché — Veille concurrentielle",
   description: "Plateforme de veille concurrentielle",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="fr">
-      <body className={dmSans.className}>{children}</body>
+      <body className={dmSans.className}>
+        <VeilleProvider>
+          <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
+            <Header />
+            <StepNav />
+            <main className="page">
+              <ErrorBanner />
+              {children}
+            </main>
+          </div>
+        </VeilleProvider>
+      </body>
     </html>
   );
 }
