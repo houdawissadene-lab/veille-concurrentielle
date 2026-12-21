@@ -18,7 +18,7 @@ const iconButton: React.CSSProperties = {
 
 /** En-tête Radar Marché : projet, recherche, alertes, mode sombre. */
 export default function Header() {
-  const { project, setProject, searchQuery, setSearchQuery, toggleDarkMode, snapshot } = useVeille();
+  const { project, setProject, searchQuery, setSearchQuery, toggleDarkMode, unreadAlerts } = useVeille();
 
   return (
     <header style={{ background: "#FFFFFF", padding: "14px 32px", borderBottom: "1px solid #E7E3DA" }}>
@@ -57,12 +57,12 @@ export default function Header() {
             aria-label="Rechercher"
             style={{ width: 240, fontSize: 14, padding: "10px 14px", border: "1px solid #E7E3DA", borderRadius: 999, background: "#FBFAF7" }}
           />
-          <Link href="/rapporter" aria-label="Alertes" style={{ ...iconButton, position: "relative", color: "#1F1B2E" }}>
+          <Link href="/rapporter" aria-label={`Alertes : ${unreadAlerts} non lue(s)`} style={{ ...iconButton, position: "relative", color: "#1F1B2E" }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z" />
               <path d="M10 20a2 2 0 0 0 4 0" />
             </svg>
-            {/* Provisoire : nombre de rejets, en attendant les vraies alertes (étape Alertes). */}
+            {unreadAlerts > 0 && (
             <span
               style={{
                 position: "absolute", top: 4, right: 4, minWidth: 18, height: 18, borderRadius: 999,
@@ -70,8 +70,9 @@ export default function Header() {
                 display: "inline-flex", alignItems: "center", justifyContent: "center",
               }}
             >
-              {snapshot.rejected_count}
+              {unreadAlerts}
             </span>
+            )}
           </Link>
           <button
             type="button"

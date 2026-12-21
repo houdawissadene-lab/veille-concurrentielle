@@ -62,7 +62,7 @@ def snapshot(storage: Storage | None = None) -> dict[str, Any]:
         "validity_rate": round(clean_count / raw_count * 100, 1) if raw_count else 100.0,
         "trends": keyword_trends(clean_docs),
         "documents": [
-            {"title": d.title, "source": d.source, "url": d.url,
+            {"title": d.title, "source": d.source, "url": d.url, "published": d.published,
              "keywords": d.keywords, "content": d.content}
             for d in clean_docs
         ],

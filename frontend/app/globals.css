@@ -250,3 +250,12 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
 }
 
 .section-head h2 { margin: 0; font-size: 17px; }
+
+.status-warn { background: #FEF3C7; color: #92400E; }
+
+.rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}

@@ -74,7 +74,7 @@ def test_collect_echec_du_pipeline_signale(client, monkeypatch):
 def test_export_csv_en_tete(client):
     response = client.get("/api/export/csv")
     assert response.status_code == 200
-    assert response.text.splitlines()[0] == "title,source,url,keywords,content"
+    assert response.text.lstrip("\ufeff").splitlines()[0] == "title,source,url,published,keywords,content"
     assert "attachment; filename=veille_" in response.headers["content-disposition"]
 
 
@@ -92,3 +92,38 @@ def test_availability_documents_sans_prix_ni_concurrent():
                         "2026-12-14T08:00:00", ["cloud"])
     result = services.availability(services.documents_to_bundles([doc]))
     assert result == {"documents": True, "dates": True, "competitors": False, "prices": False}
+
+
+def test_alerts_demo_seuil_par_defaut(client):
+    data = client.get("/api/alerts", params={"source": "demo"}).json()
+    assert data["threshold_pct"] == 10.0
+    levels = {(a["keyword"], a["level"]) for a in data["alerts"]}
+    assert levels == {("cloud", "baisse"), ("innovation", "variation"), ("pricing", "opportunite")}
+
+
+def test_alerts_seuil_eleve_garde_seulement_les_nouveautes(client):
+    data = client.get("/api/alerts", params={"source": "demo", "threshold": 200}).json()
+    assert [a["level"] for a in data["alerts"]] == ["opportunite"]
+
+
+def test_alerts_niveau_inconnu_refuse(client):
+    response = client.get("/api/alerts", params={"source": "demo", "level": "panique"})
+    assert response.status_code == 422
+
+
+def test_alerts_sans_donnees(client):
+    assert client.get("/api/alerts").json()["alerts"] == []
+
+
+def test_export_pdf_nom_normalise(client):
+    response = client.get("/api/export/pdf", params={"source": "demo", "project": "Électronique Maroc"})
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF")
+    assert "filename=rapport_electronique_maroc_" in response.headers["content-disposition"]
+
+
+def test_export_pdf_sans_donnees(client):
+    response = client.get("/api/export/pdf")
+    assert response.status_code == 200
+    assert response.content.startswith(b"%PDF")

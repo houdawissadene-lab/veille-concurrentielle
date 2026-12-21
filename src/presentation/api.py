@@ -2,21 +2,21 @@
 
 Lancement : uvicorn src.presentation.api:app --reload --port 8000
 """
-import csv
-import io
 import logging
 import os
 import time
 from datetime import datetime
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from src.pipeline import run
 from src.presentation import services
+from src.presentation.alerts import LEVELS, AlertRules, alerts_to_dicts, evaluate_alerts
+from src.presentation.reports import build_pdf, documents_to_csv, filter_documents, report_filename
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,10 @@ app.add_middleware(
     allow_origins=[o.strip() for o in FRONTEND_ORIGINS if o.strip()],
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
+
+Source = Literal["stockage", "demo"]
 
 
 class CollectRequest(BaseModel):
@@ -58,7 +61,7 @@ def get_results():
 
 
 @app.get("/api/dashboard")
-def get_dashboard(source: Literal["stockage", "demo"] = "stockage"):
+def get_dashboard(source: Source = "stockage"):
     return services.dashboard(source)
 
 
@@ -91,18 +94,48 @@ def post_collect(req: CollectRequest):
     }
 
 
+def _rules(threshold: float, levels: list[str] | None) -> AlertRules:
+    try:
+        return AlertRules(threshold_pct=threshold, enabled_levels=tuple(levels or LEVELS))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/alerts")
+def get_alerts(source: Source = "stockage",
+               threshold: float = Query(10.0, ge=0, le=1000, description="Seuil de variation en %"),
+               level: list[str] | None = Query(None, description="Niveaux affichés")):
+    rules = _rules(threshold, level)
+    dashboard = services.dashboard(source)
+    alerts = evaluate_alerts(dashboard["weekly_keyword_changes"], rules)
+    return {"source": source, "threshold_pct": rules.threshold_pct,
+            "levels": list(rules.enabled_levels), "alerts": alerts_to_dicts(alerts)}
+
+
 @app.get("/api/export/csv")
-def export_csv():
-    snap = services.snapshot()
-    buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=["title", "source", "url", "keywords", "content"])
-    writer.writeheader()
-    for doc in snap["documents"]:
-        writer.writerow({**doc, "keywords": ", ".join(doc["keywords"])})
+def export_csv(source: str | None = None, keyword: str | None = None, since: str | None = None):
+    docs = filter_documents(services.snapshot()["documents"], source=source, keyword=keyword, since=since)
     filename = f"veille_{datetime.now().strftime('%Y%m%d')}.csv"
-    logger.info("Export CSV : %d lignes", len(snap["documents"]))
-    return StreamingResponse(
-        iter([buf.getvalue()]),
+    logger.info("Export CSV : %d lignes", len(docs))
+    return Response(
+        content=documents_to_csv(docs).encode("utf-8-sig"),  # BOM : accents lisibles dans Excel
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+@app.get("/api/export/pdf")
+def export_pdf(project: str = Query("Veille concurrentielle", max_length=80),
+               source: Source = "stockage",
+               threshold: float = Query(10.0, ge=0, le=1000)):
+    dashboard = services.dashboard(source)
+    alerts = alerts_to_dicts(evaluate_alerts(dashboard["weekly_keyword_changes"], _rules(threshold, None)))
+    try:
+        pdf = build_pdf(project, dashboard, alerts)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="La génération du rapport a échoué.") from exc
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={report_filename(project)}"},
     )

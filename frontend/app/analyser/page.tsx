@@ -35,9 +35,8 @@ function priceCell(p: CompetitorProfile): string {
 }
 
 export default function AnalyserPage() {
-  const { runHistory, snapshot } = useVeille();
+  const { runHistory, snapshot, dataSource: source, setDataSource: setSource } = useVeille();
   const docs = useFilteredDocs();
-  const [source, setSource] = useState<DashboardSource>("stockage");
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
