@@ -4,8 +4,17 @@
 // Provisoire : l'état vit dans le navigateur tant que l'API ne sauvegarde pas les projets.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import { getAlerts, getResults, postCollect, splitList } from "./api";
-import { EMPTY_SNAPSHOT, type AlertItem, type AlertLevel, type DashboardSource, type RunItem, type Snapshot } from "./types";
+import { getAlerts, getResults, getSources, postCollect, splitList } from "./api";
+import {
+  EMPTY_SNAPSHOT,
+  type AlertItem,
+  type AlertLevel,
+  type CollectResponse,
+  type DashboardSource,
+  type RunItem,
+  type Snapshot,
+  type SourcesInfo,
+} from "./types";
 
 const ALL_LEVELS: AlertLevel[] = ["baisse", "variation", "opportunite"];
 const SEEN_KEY = "radar-alertes-lues";
@@ -41,6 +50,10 @@ type VeilleState = {
   isCollecting: boolean;
   errorMsg: string;
   collect: () => Promise<void>;
+  /** Bilan de la dernière collecte : mots-clés trouvés, réglages ignorés. */
+  lastCollect: Pick<CollectResponse, "keywords" | "keyword_matches" | "ignored_settings"> | null;
+  /** Sources réellement interrogées et réglages pris en charge par le pipeline. */
+  sourcesInfo: SourcesInfo | null;
 
   // Alertes (écran Rapporter + badge de l'en-tête)
   dataSource: DashboardSource;
@@ -50,6 +63,8 @@ type VeilleState = {
   alertLevels: AlertLevel[];
   toggleAlertLevel: (l: AlertLevel) => void;
   alerts: AlertItem[];
+  /** Semaine sur laquelle portent les alertes (dernière semaine terminée). */
+  alertsWeek: string | null;
   alertsError: string;
   unreadAlerts: number;
   markAlertsRead: () => void;
@@ -78,6 +93,8 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
   const [runHistory, setRunHistory] = useState<RunItem[]>([]);
   const [isCollecting, setIsCollecting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [lastCollect, setLastCollect] = useState<VeilleState["lastCollect"]>(null);
+  const [sourcesInfo, setSourcesInfo] = useState<SourcesInfo | null>(null);
 
   useEffect(() => {
     getResults()
@@ -86,12 +103,16 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
         setErrorMsg("");
       })
       .catch(() => setErrorMsg(API_DOWN_MESSAGE));
+    getSources()
+      .then(setSourcesInfo)
+      .catch(() => setSourcesInfo(null));
   }, []);
 
   const [dataSource, setDataSource] = useState<DashboardSource>("stockage");
   const [alertThreshold, setAlertThreshold] = useState(10);
   const [alertLevels, setAlertLevels] = useState<AlertLevel[]>(ALL_LEVELS);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [alertsWeek, setAlertsWeek] = useState<string | null>(null);
   const [alertsError, setAlertsError] = useState("");
   const [seenIds, setSeenIds] = useState<string[]>([]);
 
@@ -114,6 +135,7 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
       .then((r) => {
         if (cancelled) return;
         setAlerts(r.alerts);
+        setAlertsWeek(r.week);
         setAlertsError("");
       })
       .catch(() => !cancelled && setAlertsError("Alertes indisponibles : l'API ne répond pas."));
@@ -154,6 +176,11 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
       });
       setSnapshot(data.snapshot);
       setRunHistory((prev) => [data.run, ...prev]);
+      setLastCollect({
+        keywords: data.keywords,
+        keyword_matches: data.keyword_matches,
+        ignored_settings: data.ignored_settings,
+      });
     } catch {
       setErrorMsg("Erreur lors de la collecte. Vérifiez que l'API tourne sur le port 8000.");
     } finally {
@@ -169,14 +196,14 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
       sourceTypes, toggleSourceType: (t) => setSourceTypes((prev) => toggle(prev, t)),
       customUrlType, setCustomUrlType, urlsInput, setUrlsInput,
       socialPlatforms, toggleSocial: (p) => setSocialPlatforms((prev) => toggle(prev, p)),
-      snapshot, runHistory, isCollecting, errorMsg, collect,
+      snapshot, runHistory, isCollecting, errorMsg, collect, lastCollect, sourcesInfo,
       dataSource, setDataSource, alertThreshold, setAlertThreshold,
       alertLevels, toggleAlertLevel: (l) => setAlertLevels((prev) => toggle(prev, l) as AlertLevel[]),
-      alerts, alertsError, unreadAlerts, markAlertsRead,
+      alerts, alertsWeek, alertsError, unreadAlerts, markAlertsRead,
     }),
     [project, searchQuery, darkMode, goal, theme, keywordsText, sourceTypes, customUrlType,
-     urlsInput, socialPlatforms, snapshot, runHistory, isCollecting, errorMsg, collect,
-     dataSource, alertThreshold, alertLevels, alerts, alertsError, unreadAlerts, markAlertsRead],
+     urlsInput, socialPlatforms, snapshot, runHistory, isCollecting, errorMsg, collect, lastCollect, sourcesInfo,
+     dataSource, alertThreshold, alertLevels, alerts, alertsWeek, alertsError, unreadAlerts, markAlertsRead],
   );
 
   return <VeilleContext.Provider value={value}>{children}</VeilleContext.Provider>;

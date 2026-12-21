@@ -64,3 +64,10 @@ def test_sans_donnees():
 def test_regles_invalides(kwargs):
     with pytest.raises(ValueError):
         AlertRules(**kwargs)
+
+
+def test_semaine_choisie_plutot_que_la_derniere():
+    weeks = {**WEEKS, "2026-W52": {"prix": change(1, 8, "baisse")}}
+    alerts = evaluate_alerts(weeks, week="2026-W51")
+    assert {a.week for a in alerts} == {"2026-W51"}
+    assert evaluate_alerts(weeks, week="2026-W40") == []

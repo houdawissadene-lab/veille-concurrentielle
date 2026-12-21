@@ -2,6 +2,7 @@
 
 Lancement : uvicorn src.presentation.api:app --reload --port 8000
 """
+import inspect
 import logging
 import os
 import time
@@ -14,6 +15,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from src.pipeline import run
+from src.sources.registry import load_sources
 from src.presentation import services
 from src.presentation.alerts import LEVELS, AlertRules, alerts_to_dicts, evaluate_alerts
 from src.presentation.reports import build_pdf, documents_to_csv, filter_documents, report_filename
@@ -55,6 +57,47 @@ def health():
     return {"status": "ok"}
 
 
+# Ce que le pipeline sait faire aujourd'hui. Le collecteur (Membre 2) ne lit que le RSS,
+# et `run()` ne reçoit que les paramètres de sa signature (src/pipeline.py, commun au groupe).
+SUPPORTED_SOURCE_TYPES = ["rss"]
+
+
+def _run_accepts(name: str) -> bool:
+    return name in inspect.signature(run).parameters
+
+
+@app.get("/api/sources")
+def get_sources():
+    """Sources réellement interrogées par une collecte et réglages pris en charge."""
+    try:
+        sources = [{"name": s.name, "url": s.url, "type": s.type} for s in load_sources()]
+    except Exception:
+        logger.exception("Lecture de la liste des sources impossible")
+        sources = []
+    return {
+        "sources": sources,
+        "supported": {
+            "source_types": SUPPORTED_SOURCE_TYPES,
+            "custom_urls": _run_accepts("urls"),
+            "social_platforms": _run_accepts("social_platforms"),
+            "goal_and_theme": _run_accepts("theme"),
+        },
+    }
+
+
+def _ignored_settings(req: "CollectRequest") -> list[str]:
+    """Réglages saisis que le pipeline ne prend pas encore en compte."""
+    ignored = []
+    extra_types = [t for t in req.source_types if t not in SUPPORTED_SOURCE_TYPES]
+    if extra_types:
+        ignored.append(f"types de sources {', '.join(extra_types)}")
+    if req.urls and not _run_accepts("urls"):
+        ignored.append("URLs personnalisées")
+    if req.social_platforms and not _run_accepts("social_platforms"):
+        ignored.append("réseaux sociaux")
+    return ignored
+
+
 @app.get("/api/results")
 def get_results():
     return services.snapshot()
@@ -79,6 +122,9 @@ def post_collect(req: CollectRequest):
         logger.exception("Échec de la collecte")
         status = "Échec"
     snap = services.snapshot()
+    ignored = _ignored_settings(req)
+    if ignored:
+        logger.warning("Réglages ignorés par le pipeline : %s", ", ".join(ignored))
     logger.info("Collecte terminée (%s)", status)
     return {
         "run": {
@@ -91,6 +137,9 @@ def post_collect(req: CollectRequest):
         },
         "trends": snap["trends"],
         "snapshot": snap,
+        "keywords": keywords,
+        "keyword_matches": services.keyword_matches(snap["documents"], keywords),
+        "ignored_settings": ignored,
     }
 
 
@@ -107,8 +156,10 @@ def get_alerts(source: Source = "stockage",
                level: list[str] | None = Query(None, description="Niveaux affichés")):
     rules = _rules(threshold, level)
     dashboard = services.dashboard(source)
-    alerts = evaluate_alerts(dashboard["weekly_keyword_changes"], rules)
+    alerts = evaluate_alerts(dashboard["weekly_keyword_changes"], rules, week=dashboard["reference_week"]) \
+        if dashboard["reference_week"] else []
     return {"source": source, "threshold_pct": rules.threshold_pct,
+            "week": dashboard["reference_week"], "current_week": dashboard["current_week"],
             "levels": list(rules.enabled_levels), "alerts": alerts_to_dicts(alerts)}
 
 
@@ -129,7 +180,9 @@ def export_pdf(project: str = Query("Veille concurrentielle", max_length=80),
                source: Source = "stockage",
                threshold: float = Query(10.0, ge=0, le=1000)):
     dashboard = services.dashboard(source)
-    alerts = alerts_to_dicts(evaluate_alerts(dashboard["weekly_keyword_changes"], _rules(threshold, None)))
+    week = dashboard["reference_week"]
+    alerts = alerts_to_dicts(evaluate_alerts(dashboard["weekly_keyword_changes"], _rules(threshold, None), week=week)
+                             if week else [])
     try:
         pdf = build_pdf(project, dashboard, alerts)
     except Exception as exc:

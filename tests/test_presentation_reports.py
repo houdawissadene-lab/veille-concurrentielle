@@ -49,3 +49,31 @@ def test_pdf_avec_donnees_demo():
 
 def test_pdf_sans_donnees():
     assert build_pdf("Vide", {"document_count": 0}, []).startswith(b"%PDF")
+
+
+def _changes(weeks, kw_counts):
+    return {w: {kw: {"count": counts[i], "previous_count": None, "change": None,
+                     "pct_change": None, "status": "stable"} for kw, counts in kw_counts.items()}
+            for i, w in enumerate(weeks)}
+
+
+def test_pdf_graphique_beaucoup_de_semaines_et_zeros():
+    weeks = [f"2026-W{n:02d}" for n in range(6, 53)]
+    changes = _changes(weeks, {"adidas": [n % 7 for n in range(len(weeks))],
+                               "samba": [0] * len(weeks)})
+    dashboard = {"source": "stockage", "document_count": 40, "reference_week": "2026-W51",
+                 "weekly_keyword_changes": changes}
+    assert build_pdf("Test", dashboard, []).startswith(b"%PDF")
+
+
+def test_pdf_graphique_une_seule_semaine():
+    dashboard = {"document_count": 1, "reference_week": "2026-W51",
+                 "weekly_keyword_changes": _changes(["2026-W51"], {"cloud": [1]})}
+    assert build_pdf("Test", dashboard, []).startswith(b"%PDF")
+
+
+def test_pdf_prix_en_plusieurs_devises_sans_graphique_de_prix():
+    profile = lambda name, cur: {"competitor": name, "document_count": 2, "topics": {},  # noqa: E731
+                                 "price_stats_by_currency": {cur: {"count": 1, "min": 1, "max": 2, "average": 1.5}}}
+    dashboard = {"document_count": 4, "competitors": {"competitors": [profile("A", "MAD"), profile("B", "EUR")]}}
+    assert build_pdf("Test", dashboard, []).startswith(b"%PDF")

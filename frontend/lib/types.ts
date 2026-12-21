@@ -41,6 +41,19 @@ export type CollectResponse = {
   run: RunItem;
   trends: Record<string, number>;
   snapshot: Snapshot;
+  keywords: string[];
+  keyword_matches: number;
+  ignored_settings: string[];
+};
+
+export type SourcesInfo = {
+  sources: { name: string; url: string; type: string }[];
+  supported: {
+    source_types: string[];
+    custom_urls: boolean;
+    social_platforms: boolean;
+    goal_and_theme: boolean;
+  };
 };
 
 export const EMPTY_SNAPSHOT: Snapshot = {
@@ -93,6 +106,8 @@ export type Dashboard = {
   document_count: number;
   availability: { documents: boolean; dates: boolean; competitors: boolean; prices: boolean };
   latest_publication: string | null;
+  current_week: string;
+  reference_week: string | null;
   weekly_keyword_counts: Record<string, Record<string, number>>;
   weekly_keyword_changes: Record<string, Record<string, KeywordChange>>;
   competitors: {
@@ -122,6 +137,8 @@ export type AlertItem = {
 export type AlertsResponse = {
   source: DashboardSource;
   threshold_pct: number;
+  week: string | null;
+  current_week: string;
   levels: AlertLevel[];
   alerts: AlertItem[];
 };

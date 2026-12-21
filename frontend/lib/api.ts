@@ -7,6 +7,7 @@ import type {
   Dashboard,
   DashboardSource,
   Snapshot,
+  SourcesInfo,
 } from "./types";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -31,6 +32,10 @@ export function postCollect(body: CollectRequest): Promise<CollectResponse> {
 
 export function getDashboard(source: DashboardSource): Promise<Dashboard> {
   return request<Dashboard>(`/api/dashboard?source=${source}`);
+}
+
+export function getSources(): Promise<SourcesInfo> {
+  return request<SourcesInfo>("/api/sources");
 }
 
 export function getAlerts(source: DashboardSource, threshold: number, levels: AlertLevel[]): Promise<AlertsResponse> {

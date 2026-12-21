@@ -2,12 +2,13 @@
 
 import Card from "@/components/Card";
 import KpiCard, { KpiGrid } from "@/components/KpiCard";
+import Notice from "@/components/Notice";
 import PipelineStepper from "@/components/PipelineStepper";
 import RunHistoryTable from "@/components/RunHistoryTable";
 import { useVeille } from "@/lib/veille-context";
 
 export default function CollecterPage() {
-  const { theme, snapshot, runHistory, isCollecting, collect } = useVeille();
+  const { theme, snapshot, runHistory, isCollecting, collect, lastCollect, sourcesInfo } = useVeille();
   return (
     <>
       <Card>
@@ -30,7 +31,50 @@ export default function CollecterPage() {
           <KpiCard label="Rejetés" value={snapshot.rejected_count} size={18} color="#C2410C" />
         </KpiGrid>
 
+        {lastCollect && lastCollect.keyword_matches === 0 && (
+          <Notice>
+            Aucun document collecté ne contient vos mots-clés ({lastCollect.keywords.join(", ")}). Les sources
+            interrogées ne parlent peut-être pas de ce sujet : voir la liste ci-dessous.
+          </Notice>
+        )}
+        {lastCollect && lastCollect.ignored_settings.length > 0 && (
+          <Notice>
+            Réglages ignorés par le pipeline lors de cette collecte : {lastCollect.ignored_settings.join(", ")}.
+          </Notice>
+        )}
+
         <PipelineStepper />
+
+        <h2 style={{ margin: "8px 0 0", fontSize: 16 }}>Sources interrogées</h2>
+        {sourcesInfo && sourcesInfo.sources.length > 0 ? (
+          <table className="t">
+            <thead>
+              <tr>
+                <th scope="col">Nom</th>
+                <th scope="col">Type</th>
+                <th scope="col">Adresse</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sourcesInfo.sources.map((s) => (
+                <tr key={`${s.name}-${s.url}`}>
+                  <td>{s.name}</td>
+                  <td>{s.type}</td>
+                  <td style={{ wordBreak: "break-all", fontSize: 12 }}>{s.url}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <Notice>
+            {sourcesInfo ? "Aucune source déclarée dans data/samples/sources.json." : "Liste des sources indisponible."}
+          </Notice>
+        )}
+        {sourcesInfo?.sources.some((s) => s.url.startsWith("data/")) && (
+          <span className="muted">
+            Les sources dont l&apos;adresse commence par data/ sont des fichiers d&apos;exemple fictifs.
+          </span>
+        )}
 
         <h2 style={{ margin: "8px 0 0", fontSize: 16 }}>Historique des exécutions</h2>
         <RunHistoryTable runs={runHistory} />

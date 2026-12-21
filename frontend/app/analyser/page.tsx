@@ -64,14 +64,20 @@ export default function AnalyserPage() {
     };
   }, [source, runHistory.length]);
 
-  const weeks = data ? Object.keys(data.weekly_keyword_changes) : [];
-  const lastWeek = weeks[weeks.length - 1];
+  // Semaines complétées à 0 par l'Intelligence ; on s'arrête à la dernière semaine terminée.
+  const allWeeks = data ? Object.keys(data.weekly_keyword_changes).sort() : [];
+  const lastWeek = data?.reference_week ?? undefined;
+  const weeks = lastWeek ? allWeeks.filter((w) => w <= lastWeek) : [];
+  const currentWeekHidden = !!data && allWeeks.includes(data.current_week);
+  const chartCounts = Object.fromEntries(
+    weeks.map((w) => [w, Object.fromEntries(Object.entries(data!.weekly_keyword_changes[w]).map(([k, c]) => [k, c.count]))]),
+  );
   const lastChanges = lastWeek && data ? Object.entries(data.weekly_keyword_changes[lastWeek]) : [];
   const profiles = data?.competitors.competitors ?? [];
   const swot = data && competitor ? data.swot_by_competitor[competitor] : undefined;
   const av = data?.availability;
   // Mots-clés : ceux des tendances hebdomadaires, sinon ceux des documents collectés (sans date).
-  const weeklyKeywords = new Set(weeks.flatMap((w) => Object.keys(data!.weekly_keyword_changes[w])));
+  const weeklyKeywords = new Set(allWeeks.flatMap((w) => Object.keys(data!.weekly_keyword_changes[w])));
   const keywordCount = weeklyKeywords.size || (source === "stockage" ? Object.keys(snapshot.trends).length : 0);
 
   return (
@@ -103,7 +109,7 @@ export default function AnalyserPage() {
             <KpiCard label="Documents analysés" value={data.document_count} />
             <KpiCard label="Concurrents" value={data.competitors.competitor_count} />
             <KpiCard label="Mots-clés suivis" value={keywordCount} />
-            <KpiCard label="Semaines couvertes" value={weeks.length} />
+            <KpiCard label="Semaines terminées" value={weeks.length} />
           </KpiGrid>
         )}
 
@@ -128,11 +134,17 @@ export default function AnalyserPage() {
         <Card>
           <div className="section-head">
             <h2>Tendances des mots-clés par semaine</h2>
-            {lastWeek && <span className="muted">Dernière semaine : {lastWeek}</span>}
+            {lastWeek && <span className="muted">Dernière semaine terminée : {lastWeek}</span>}
           </div>
           {av.dates && weeks.length > 0 ? (
             <>
-              <WeeklyTrendChart counts={data.weekly_keyword_counts} />
+              {currentWeekHidden && (
+                <span className="muted">
+                  La semaine en cours ({data.current_week}) n&apos;est pas affichée : elle est incomplète et donnerait de
+                  fausses baisses.
+                </span>
+              )}
+              <WeeklyTrendChart counts={chartCounts} />
               <table className="t">
                 <thead>
                   <tr>
@@ -166,8 +178,10 @@ export default function AnalyserPage() {
             </>
           ) : (
             <Notice>
-              Évolution masquée : aucun document n&apos;a de date de publication lisible. Vérifiez les sources dans{" "}
-              <Link href="/configurer">Configurer</Link>.
+              {av.dates
+                ? `Évolution masquée : il faut au moins une semaine terminée avec des documents (semaine en cours : ${data.current_week}).`
+                : "Évolution masquée : aucun document n'a de date de publication lisible."}{" "}
+              Voir les sources interrogées dans <Link href="/collecter">Collecter</Link>.
             </Notice>
           )}
         </Card>
@@ -194,8 +208,9 @@ export default function AnalyserPage() {
           </div>
           {profiles.length === 0 ? (
             <Notice>
-              Comparaison et SWOT masqués : aucun concurrent n&apos;est identifié dans les documents. Ajoutez des
-              concurrents dans <Link href="/configurer">Configurer</Link>.
+              Comparaison et SWOT masqués : aucun concurrent n&apos;est identifié dans les documents. Le pipeline ne
+              repère pas encore les concurrents dans le texte des articles (couche Traitement) ; seules les sources qui
+              indiquent le concurrent les alimentent.
             </Notice>
           ) : (
             <>

@@ -4,9 +4,10 @@ import { useVeille } from "@/lib/veille-context";
 
 /** Suivi des 6 étapes du pipeline sur l'écran Collecter. */
 export default function PipelineStepper() {
-  const { snapshot, isCollecting, sourceTypes } = useVeille();
+  const { snapshot, isCollecting, sourcesInfo } = useVeille();
+  const sources = sourcesInfo?.sources ?? [];
   const steps = [
-    { title: "Exploration", sub: `${sourceTypes.length} types` },
+    { title: "Exploration", sub: `${sources.length} source(s)` },
     { title: "Extraction", sub: `${snapshot.raw_count} bruts` },
     { title: "Nettoyage", sub: `${snapshot.clean_count} valides` },
     { title: "Stockage", sub: "OK" },
@@ -21,7 +22,7 @@ export default function PipelineStepper() {
         <span style={{ fontWeight: 600 }}>
           {isCollecting ? "Collecte en cours" : snapshot.clean_count > 0 ? "Pipeline prêt / terminé" : "En attente de collecte"}
         </span>
-        <span style={{ color: "#5E5870" }}>Sources : {sourceTypes.join(", ")}</span>
+        <span style={{ color: "#5E5870" }}>Sources : {sources.map((s) => s.name).join(", ") || "—"}</span>
       </div>
       <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: "repeat(6, minmax(0, 1fr))", gap: 8 }}>
         {steps.map((st, idx) => {

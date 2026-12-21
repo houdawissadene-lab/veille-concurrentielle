@@ -127,3 +127,45 @@ def test_export_pdf_sans_donnees(client):
     response = client.get("/api/export/pdf")
     assert response.status_code == 200
     assert response.content.startswith(b"%PDF")
+
+
+def test_sources_listees_et_reglages_pris_en_charge(client):
+    data = client.get("/api/sources").json()
+    assert {"name": "Exemple local", "url": "data/samples/feed.xml", "type": "rss"} in data["sources"]
+    assert data["supported"]["source_types"] == ["rss"]
+    assert data["supported"]["custom_urls"] is False  # run(keywords) seulement
+
+
+def test_collect_signale_reglages_ignores_et_mots_cles_absents(client, monkeypatch):
+    monkeypatch.setattr(api, "run", lambda keywords: None)
+    data = client.post("/api/collect", json={
+        "keywords": ["adidas"], "source_types": ["rss", "html", "social_api"],
+        "urls": ["https://example.org"], "social_platforms": ["Reddit"]}).json()
+    assert data["keyword_matches"] == 0
+    assert data["ignored_settings"] == [
+        "types de sources html, social_api", "URLs personnalisées", "réseaux sociaux"]
+
+
+def test_collect_rss_seul_rien_d_ignore(client, monkeypatch):
+    monkeypatch.setattr(api, "run", lambda keywords: None)
+    data = client.post("/api/collect", json={"keywords": ["AI"], "source_types": ["rss"]}).json()
+    assert data["ignored_settings"] == []
+
+
+def test_semaine_de_reference_exclut_la_semaine_en_cours():
+    from datetime import date
+    weeks = ["2026-W06", "2026-W51", "2026-W52"]
+    assert services.reference_week(weeks, date(2026, 12, 21)) == "2026-W51"   # lundi W52
+    assert services.reference_week(weeks, date(2026, 12, 28)) == "2026-W52"   # W52 terminée
+    assert services.reference_week(["2026-W52"], date(2026, 12, 21)) is None
+
+
+def test_dashboard_stockage_ignore_semaine_en_cours(monkeypatch):
+    from datetime import date
+    docs = [CleanDocument("Flux", f"https://example.org/{i}", "T", "x", day, ["adidas"])
+            for i, day in enumerate(["2026-12-14T08:00:00", "2026-12-15T08:00:00", "2026-12-21T08:00:00"])]
+    monkeypatch.setattr(services, "load_documents", lambda storage=None: ([], docs))
+    data = services.dashboard("stockage", today=date(2026, 12, 21))
+    assert data["current_week"] == "2026-W52"
+    assert data["reference_week"] == "2026-W51"
+    assert data["weekly_keyword_changes"]["2026-W52"]["adidas"]["status"] == "baisse"  # calcul Intelligence inchangé

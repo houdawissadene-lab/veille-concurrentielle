@@ -4,6 +4,7 @@ La couche Présentation ne calcule aucune analyse : elle lit le stockage
 (Membre 1) et passe les données à la couche Intelligence (Membre 4).
 """
 import logging
+from datetime import date
 from typing import Any
 
 from src.common.models import CleanDocument
@@ -69,7 +70,25 @@ def snapshot(storage: Storage | None = None) -> dict[str, Any]:
     }
 
 
-def dashboard(source: str = "stockage", storage: Storage | None = None) -> dict[str, Any]:
+def iso_week(day: date) -> str:
+    year, week, _ = day.isocalendar()
+    return f"{year}-W{week:02d}"
+
+
+def reference_week(weeks: list[str], today: date | None = None) -> str | None:
+    """Dernière semaine TERMINÉE ayant des données.
+
+    La semaine en cours est incomplète : la comparer à une semaine entière
+    donnerait de fausses baisses. On choisit donc quelle semaine afficher,
+    sans modifier le calcul de la couche Intelligence.
+    """
+    current = iso_week(today or date.today())
+    complete = [w for w in weeks if w < current]
+    return max(complete) if complete else None
+
+
+def dashboard(source: str = "stockage", storage: Storage | None = None,
+              today: date | None = None) -> dict[str, Any]:
     """Résultats de l'Intelligence pour le tableau de bord.
 
     source = "demo" : données fictives du Membre 4 (aucune base nécessaire).
@@ -89,6 +108,8 @@ def dashboard(source: str = "stockage", storage: Storage | None = None) -> dict[
         "document_count": len(bundles),
         "availability": availability(bundles),
         "latest_publication": latest_publication(bundles),
+        "current_week": iso_week(today or date.today()),
+        "reference_week": reference_week(list(report["weekly_keyword_changes"]), today),
         **report,
     }
 
@@ -111,3 +132,9 @@ def latest_publication(bundles: list[dict[str, Any]]) -> str | None:
     """Date de publication la plus récente, pour l'indicateur de fraîcheur."""
     dates = [str(b["published_at"]) for b in bundles if b.get("published_at")]
     return max(dates) if dates else None
+
+
+def keyword_matches(docs: list[dict[str, Any]], keywords: list[str]) -> int:
+    """Nombre de documents où au moins un des mots-clés a été repéré."""
+    wanted = {k.lower() for k in keywords}
+    return sum(1 for d in docs if wanted & {k.lower() for k in d.get("keywords", [])})
