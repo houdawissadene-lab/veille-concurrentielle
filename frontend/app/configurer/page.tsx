@@ -17,25 +17,21 @@ export default function ConfigurerPage() {
   // Tant que l'API ne répond pas, on n'affiche aucun avertissement.
   const typeSupported = (t: string) => !supported || supported.source_types.includes(t);
 
+  const unavailable = supported?.unavailable_platforms ?? {};
+
   return (
     <Card>
       <h1>Configurer la veille</h1>
-      {supported && (
-        <Notice>
-          Aujourd&apos;hui, une collecte lit les flux RSS de la liste des sources du projet et repère vos mots-clés dans
-          les articles. Les réglages marqués « pas encore pris en charge » sont gardés ici mais ignorés par le pipeline.
-        </Notice>
-      )}
+      <Notice>
+        Avec « rss » coché, une collecte cherche vos mots-clés et vos concurrents dans Google News, en plus des sources
+        déclarées dans le projet. L&apos;objectif et le thème sont seulement affichés.
+      </Notice>
       <label className="field">
-        <span>
-          Objectif {supported && !supported.goal_and_theme && <NotSupported what="Affiché seulement" />}
-        </span>
+        Objectif
         <input value={v.goal} onChange={(e) => v.setGoal(e.target.value)} />
       </label>
       <label className="field">
-        <span>
-          Thème de recherche {supported && !supported.goal_and_theme && <NotSupported what="Affiché seulement" />}
-        </span>
+        Thème de recherche
         <select value={v.theme} onChange={(e) => v.setTheme(e.target.value)}>
           {THEMES.map((t) => (
             <option key={t}>{t}</option>
@@ -45,6 +41,14 @@ export default function ConfigurerPage() {
       <label className="field">
         Mots-clés (séparés par des virgules)
         <input value={v.keywordsText} onChange={(e) => v.setKeywordsText(e.target.value)} />
+      </label>
+      <label className="field">
+        Concurrents à repérer (séparés par des virgules, optionnel)
+        <input
+          value={v.competitorsText}
+          placeholder="Nike, Puma"
+          onChange={(e) => v.setCompetitorsText(e.target.value)}
+        />
       </label>
       <fieldset className="field" style={{ border: "none" }}>
         <legend>Types de sources à activer</legend>
@@ -60,14 +64,13 @@ export default function ConfigurerPage() {
       </fieldset>
       {v.sourceTypes.includes("social_api") && (
         <fieldset className="field" style={{ border: "none" }}>
-          <legend>
-            APIs réseaux sociaux {supported && !supported.social_platforms && <NotSupported />}
-          </legend>
-          <div style={{ display: "flex", gap: 16, marginTop: 6 }}>
+          <legend>APIs réseaux sociaux</legend>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 16, marginTop: 6 }}>
             {SOCIAL_PLATFORMS.map((p) => (
               <label key={p} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <input type="checkbox" checked={v.socialPlatforms.includes(p)} onChange={() => v.toggleSocial(p)} />
                 {p}
+                {unavailable[p] && <NotSupported what={unavailable[p]} />}
               </label>
             ))}
           </div>
@@ -82,10 +85,7 @@ export default function ConfigurerPage() {
         ))}
       </div>
       <label className="field">
-        <span>
-          URLs personnalisées (une par ligne, optionnel){" "}
-          {supported && !supported.custom_urls && <NotSupported />}
-        </span>
+        URLs personnalisées (une par ligne, optionnel)
         <textarea rows={3} value={v.urlsInput} onChange={(e) => v.setUrlsInput(e.target.value)} />
       </label>
       <div>

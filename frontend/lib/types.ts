@@ -31,6 +31,7 @@ export type CollectRequest = {
   goal: string;
   theme: string;
   keywords: string[];
+  competitors: string[];
   source_types: string[];
   custom_url_type: "html" | "rss";
   urls: string[] | null;
@@ -44,15 +45,17 @@ export type CollectResponse = {
   keywords: string[];
   keyword_matches: number;
   ignored_settings: string[];
+  /** Sources interrogées, avec le nombre de documents lus dans chacune. */
+  sources: { name: string; url: string; type: string; documents: number }[];
 };
 
 export type SourcesInfo = {
   sources: { name: string; url: string; type: string }[];
   supported: {
     source_types: string[];
-    custom_urls: boolean;
-    social_platforms: boolean;
-    goal_and_theme: boolean;
+    social_platforms: string[];
+    /** Plateforme → raison de l'indisponibilité. */
+    unavailable_platforms: Record<string, string>;
   };
 };
 

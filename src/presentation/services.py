@@ -27,29 +27,15 @@ def load_documents(storage: Storage | None = None) -> tuple[list, list[CleanDocu
             storage.close()
 
 
-def documents_to_bundles(docs: list[CleanDocument]) -> list[dict[str, Any]]:
-    """Adapte les documents nettoyés au format attendu par l'Intelligence.
-
-    Provisoire : `load_clean()` ne renvoie ni le prix ni le concurrent.
-    À remplacer quand le stockage fournira les bundles traités.
-    """
-    return [
-        {
-            "record_id": d.url or d.title,
-            "source_name": d.source,
-            "source_url": d.url,
-            "published_at": d.published or None,
-            "competitor": None,
-            "price": None,
-            "currency": None,
-            "document_record": {
-                "title": d.title,
-                "clean_text": d.content,
-                "keywords_found": list(d.keywords),
-            },
-        }
-        for d in docs
-    ]
+def load_bundles(storage: Storage | None = None) -> list[dict[str, Any]]:
+    """Documents traités, avec leur concurrent, au format de l'Intelligence."""
+    own_storage = storage is None
+    storage = storage or Storage()
+    try:
+        return storage.load_bundles()
+    finally:
+        if own_storage:
+            storage.close()
 
 
 def snapshot(storage: Storage | None = None) -> dict[str, Any]:
@@ -97,8 +83,7 @@ def dashboard(source: str = "stockage", storage: Storage | None = None,
     if source == "demo":
         bundles = make_demo_bundles()
     else:
-        _, clean_docs = load_documents(storage)
-        bundles = documents_to_bundles(clean_docs)
+        bundles = load_bundles(storage)
         if not bundles:
             logger.warning("Aucun document collecté : tableau de bord vide")
     report = analyze_processed_bundles(bundles)

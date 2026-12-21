@@ -2,7 +2,6 @@
 
 Lancement : uvicorn src.presentation.api:app --reload --port 8000
 """
-import inspect
 import logging
 import os
 import time
@@ -16,6 +15,8 @@ from pydantic import BaseModel, Field
 
 from src.pipeline import run
 from src.sources.registry import load_sources
+from src.sources.selection import (SOCIAL_PLATFORMS, SOURCE_TYPES, UNAVAILABLE_PLATFORMS,
+                                   is_web_url, select_sources)
 from src.presentation import services
 from src.presentation.alerts import LEVELS, AlertRules, alerts_to_dicts, evaluate_alerts
 from src.presentation.reports import build_pdf, documents_to_csv, filter_documents, report_filename
@@ -40,14 +41,14 @@ Source = Literal["stockage", "demo"]
 class CollectRequest(BaseModel):
     """Configuration saisie dans l'écran Configurer.
 
-    Seuls les mots-clés sont transmis au pipeline aujourd'hui : `run()` n'accepte
-    pas encore les autres champs (évolution de src/pipeline.py à voter en groupe).
+    L'objectif et le thème sont seulement affichés : le pipeline ne les utilise pas.
     """
     goal: str = "Surveiller les concurrents et trouver des opportunités"
     theme: str = "Stratégie de prix"
     keywords: list[str] = Field(default_factory=lambda: ["AI", "cloud", "pricing", "features"])
+    competitors: list[str] = Field(default_factory=list)
     source_types: list[str] = Field(default_factory=lambda: ["rss", "html"])
-    custom_url_type: str = "html"
+    custom_url_type: Literal["html", "rss"] = "html"
     urls: list[str] | None = None
     social_platforms: list[str] | None = None
 
@@ -57,18 +58,9 @@ def health():
     return {"status": "ok"}
 
 
-# Ce que le pipeline sait faire aujourd'hui. Le collecteur (Membre 2) ne lit que le RSS,
-# et `run()` ne reçoit que les paramètres de sa signature (src/pipeline.py, commun au groupe).
-SUPPORTED_SOURCE_TYPES = ["rss"]
-
-
-def _run_accepts(name: str) -> bool:
-    return name in inspect.signature(run).parameters
-
-
 @app.get("/api/sources")
 def get_sources():
-    """Sources réellement interrogées par une collecte et réglages pris en charge."""
+    """Sources déclarées dans sources.json et réglages pris en charge."""
     try:
         sources = [{"name": s.name, "url": s.url, "type": s.type} for s in load_sources()]
     except Exception:
@@ -77,24 +69,23 @@ def get_sources():
     return {
         "sources": sources,
         "supported": {
-            "source_types": SUPPORTED_SOURCE_TYPES,
-            "custom_urls": _run_accepts("urls"),
-            "social_platforms": _run_accepts("social_platforms"),
-            "goal_and_theme": _run_accepts("theme"),
+            "source_types": list(SOURCE_TYPES),
+            "social_platforms": list(SOCIAL_PLATFORMS),
+            "unavailable_platforms": UNAVAILABLE_PLATFORMS,
         },
     }
 
 
 def _ignored_settings(req: "CollectRequest") -> list[str]:
-    """Réglages saisis que le pipeline ne prend pas encore en compte."""
+    """Réglages saisis que la collecte ne peut pas prendre en compte."""
     ignored = []
-    extra_types = [t for t in req.source_types if t not in SUPPORTED_SOURCE_TYPES]
-    if extra_types:
-        ignored.append(f"types de sources {', '.join(extra_types)}")
-    if req.urls and not _run_accepts("urls"):
-        ignored.append("URLs personnalisées")
-    if req.social_platforms and not _run_accepts("social_platforms"):
-        ignored.append("réseaux sociaux")
+    if "social_api" in req.source_types:
+        platforms = [p for p in req.social_platforms or [] if p not in SOCIAL_PLATFORMS]
+        if platforms:
+            ignored.append(f"réseaux sociaux {', '.join(platforms)}")
+    bad_urls = [u for u in req.urls or [] if not is_web_url(u)]
+    if bad_urls:
+        ignored.append(f"URLs invalides {', '.join(bad_urls)}")
     return ignored
 
 
@@ -113,10 +104,15 @@ def post_collect(req: CollectRequest):
     keywords = [k.strip() for k in req.keywords if k.strip()]
     if not keywords:
         raise HTTPException(status_code=422, detail="Saisissez au moins un mot-clé.")
+    competitors = [c.strip() for c in req.competitors if c.strip()]
     t0 = time.perf_counter()
     started = datetime.now()
+    source_counts: list[dict] = []
     try:
-        run(keywords)
+        sources = select_sources(
+            keywords, competitors, source_types=req.source_types, urls=req.urls or [],
+            custom_url_type=req.custom_url_type, social_platforms=req.social_platforms or [])
+        source_counts = run(keywords, sources=sources, competitors=competitors)
         status = "Succès"
     except Exception:
         logger.exception("Échec de la collecte")
@@ -124,7 +120,7 @@ def post_collect(req: CollectRequest):
     snap = services.snapshot()
     ignored = _ignored_settings(req)
     if ignored:
-        logger.warning("Réglages ignorés par le pipeline : %s", ", ".join(ignored))
+        logger.warning("Réglages ignorés : %s", ", ".join(ignored))
     logger.info("Collecte terminée (%s)", status)
     return {
         "run": {
@@ -140,6 +136,7 @@ def post_collect(req: CollectRequest):
         "keywords": keywords,
         "keyword_matches": services.keyword_matches(snap["documents"], keywords),
         "ignored_settings": ignored,
+        "sources": source_counts,
     }
 
 

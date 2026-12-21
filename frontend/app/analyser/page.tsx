@@ -208,9 +208,8 @@ export default function AnalyserPage() {
           </div>
           {profiles.length === 0 ? (
             <Notice>
-              Comparaison et SWOT masqués : aucun concurrent n&apos;est identifié dans les documents. Le pipeline ne
-              repère pas encore les concurrents dans le texte des articles (couche Traitement) ; seules les sources qui
-              indiquent le concurrent les alimentent.
+              Comparaison et SWOT masqués : aucun concurrent n&apos;est identifié dans les documents. Indiquez leurs noms
+              dans Configurer (« Concurrents à repérer »), puis relancez une collecte.
             </Notice>
           ) : (
             <>

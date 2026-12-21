@@ -9,9 +9,10 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from src.common.models import RawIngestionItem
+from src.common.models import RawIngestionItem, Source
 from src.processing.classifier import classify_record
 from src.processing.cleaner import clean_text
+from src.processing.competitors import detect_competitor
 from src.processing.deduplicator import Deduplicator, compute_content_hash
 from src.processing.enricher import enrich_and_bundle
 from src.processing.integrator import integrate_item
@@ -31,7 +32,8 @@ def load_raw_items(json_path: Path) -> list[RawIngestionItem]:
     return [RawIngestionItem.model_validate(entry) for entry in raw_list]
 
 
-def run_pipeline(input_path: Path, dry_run: bool = False) -> list[dict]:
+def run_pipeline(input_path: Path, dry_run: bool = False,
+                 competitors: list[str] | None = None) -> list[dict]:
     items = load_raw_items(input_path)
     deduplicator = Deduplicator()
     storage = Storage(dry_run=dry_run)
@@ -57,6 +59,8 @@ def run_pipeline(input_path: Path, dry_run: bool = False) -> list[dict]:
 
             # 3. intégration, classification, enrichissement
             record = integrate_item(item=item, content_hash=content_hash, sequence_index=idx)
+            if not record.competitor and competitors:
+                record.competitor = detect_competitor(record.title, record.body, competitors)
             classification = classify_record(
                 full_text=record.full_text, topics=record.topics, keywords=record.keywords)
             bundle = enrich_and_bundle(record=record, classification=classification)
@@ -79,30 +83,46 @@ def run_pipeline(input_path: Path, dry_run: bool = False) -> list[dict]:
     return bundles
 
 
-def run(keywords: list[str]) -> None:
-    """Utilisé par la page web : collecte puis même pipeline que le terminal."""
+def _parse_date(text: str) -> str | None:
+    """Date RSS (RFC 822) ou ISO -> ISO avec fuseau ; None si absente ou illisible."""
+    for parse in (parsedate_to_datetime, datetime.fromisoformat):
+        try:
+            date = parse(text)
+        except (TypeError, ValueError):
+            continue
+        return (date if date.tzinfo else date.replace(tzinfo=timezone.utc)).isoformat()
+    return None
+
+
+def run(keywords: list[str], sources: list[Source] | None = None,
+        competitors: list[str] | None = None) -> list[dict]:
+    """Utilisé par la page web : collecte puis même pipeline que le terminal.
+
+    sources : sources à interroger (par défaut, celles de sources.json).
+    competitors : noms à repérer dans les textes.
+    Renvoie le nombre de documents lus pour chaque source.
+    """
     from src.acquisition.collector import collect
     from src.sources.registry import load_sources
 
-    def parse_date(text):
-        try:
-            return parsedate_to_datetime(text).isoformat()
-        except (TypeError, ValueError):
-            return None
-
-    items = [
-        {"watch_id": "web_ui", "keywords": keywords,
-         "source": {"name": doc.source, "type": source.type, "url": doc.url,
-                    "collected_at": datetime.now(timezone.utc).isoformat()},
-         "raw_payload": {"title": doc.title, "body": doc.content,
-                         "published_at": parse_date(doc.published)}}
-        for source in load_sources()
-        for doc in collect(source)
-    ]
+    items, summary = [], []
+    for source in load_sources() if sources is None else sources:
+        docs = collect(source)
+        summary.append({"name": source.name, "type": source.type, "url": source.url,
+                        "documents": len(docs)})
+        items += [
+            {"watch_id": "web_ui", "keywords": keywords,
+             "source": {"name": doc.source, "type": source.type, "url": doc.url,
+                        "collected_at": datetime.now(timezone.utc).isoformat()},
+             "raw_payload": {"title": doc.title, "body": doc.content,
+                             "published_at": _parse_date(doc.published)}}
+            for doc in docs
+        ]
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "items.json"
         path.write_text(json.dumps(items), encoding="utf-8")
-        run_pipeline(path)
+        run_pipeline(path, competitors=competitors)
+    return summary
 
 
 def parse_args():

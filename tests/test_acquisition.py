@@ -122,3 +122,32 @@ def test_extract_urls_blocked_by_robots(mock_get, mock_rp_class, mock_sleep):
     urls = extract_urls("https://example.com/secret")
     assert urls == []
     mock_get.assert_not_called()
+
+@patch('src.acquisition.collector.is_allowed_by_robots', return_value=True)
+@patch('src.acquisition.scraper.requests.get')
+def test_collect_html_avec_date(mock_get, mock_robots):
+    mock_get.return_value = Mock(text='<html><head><title>T</title><meta property="article:published_time" '
+                                      'content="2026-12-14T08:00:00+01:00"></head><body>Texte</body></html>')
+    docs = collect(Source("site", "https://example.com/a", "html"))
+    assert [(d.title, d.published) for d in docs] == [("T", "2026-12-14T08:00:00+01:00")]
+
+
+@patch('src.acquisition.collector.scrape')
+@patch('src.acquisition.collector.is_allowed_by_robots', return_value=False)
+def test_collect_html_respecte_robots(mock_robots, mock_scrape):
+    assert collect(Source("site", "https://example.com/a", "html")) == []
+    mock_scrape.assert_not_called()
+
+
+@patch('src.acquisition.social.requests.get')
+def test_collect_mastodon(mock_get):
+    mock_get.return_value = Mock(json=lambda: [
+        {"url": "https://m.example/1", "content": "<p>Nouvelle <b>Samba</b></p>", "created_at": "2026-12-14T08:00:00.000Z"},
+        {"url": "https://m.example/2", "content": "", "created_at": "2026-12-14T08:00:00.000Z"}])
+    docs = collect(Source("Mastodon", "https://m.example/api", "mastodon"))
+    assert [(d.url, d.content) for d in docs] == [("https://m.example/1", "Nouvelle Samba")]
+
+
+@patch('src.acquisition.social.requests.get', side_effect=Exception("Network Error"))
+def test_collect_mastodon_network_error(mock_get):
+    assert collect(Source("Mastodon", "https://m.example/api", "mastodon")) == []
