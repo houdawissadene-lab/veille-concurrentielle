@@ -4,8 +4,8 @@ import { useVeille } from "@/lib/veille-context";
 
 /** Suivi des 6 étapes du pipeline sur l'écran Collecter. */
 export default function PipelineStepper() {
-  const { snapshot, isCollecting, sourcesInfo } = useVeille();
-  const sources = sourcesInfo?.sources ?? [];
+  const { snapshot, isCollecting, sourcesInfo, lastCollect } = useVeille();
+  const sources = lastCollect?.sources ?? sourcesInfo?.sources ?? [];
   const steps = [
     { title: "Exploration", sub: `${sources.length} source(s)` },
     { title: "Extraction", sub: `${snapshot.raw_count} bruts` },

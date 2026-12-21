@@ -204,7 +204,7 @@ export default function RapporterPage() {
               </tr>
             </thead>
             <tbody>
-              {docs.map((d) => (
+              {docs.slice(0, 50).map((d) => (
                 <tr key={d.url || d.title}>
                   <td>{d.title}</td>
                   <td>{d.source}</td>
@@ -213,6 +213,9 @@ export default function RapporterPage() {
               ))}
             </tbody>
           </table>
+        )}
+        {docs.length > 50 && (
+          <span className="muted">Aperçu limité à 50 documents sur {docs.length} : le CSV les contient tous.</span>
         )}
       </Card>
     </>

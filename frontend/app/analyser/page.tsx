@@ -13,6 +13,10 @@ import { formatDate, formatNumber, getDashboard } from "@/lib/api";
 import type { CompetitorProfile, Dashboard, DashboardSource } from "@/lib/types";
 import { API_DOWN_MESSAGE, useFilteredDocs, useVeille } from "@/lib/veille-context";
 
+/** Limites d'affichage : une collecte réelle ramène des centaines de documents. */
+const MAX_WEEKS = 13;
+const DOCS_PAGE = 20;
+
 const SOURCE_LABELS: Record<DashboardSource, string> = {
   stockage: "Données collectées",
   demo: "Démo (fictive)",
@@ -40,6 +44,7 @@ export default function AnalyserPage() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [docLimit, setDocLimit] = useState(DOCS_PAGE);
   const [competitor, setCompetitor] = useState("");
 
   // Recharge quand on change de source ou après une nouvelle collecte.
@@ -67,7 +72,7 @@ export default function AnalyserPage() {
   // Semaines complétées à 0 par l'Intelligence ; on s'arrête à la dernière semaine terminée.
   const allWeeks = data ? Object.keys(data.weekly_keyword_changes).sort() : [];
   const lastWeek = data?.reference_week ?? undefined;
-  const weeks = lastWeek ? allWeeks.filter((w) => w <= lastWeek) : [];
+  const weeks = lastWeek ? allWeeks.filter((w) => w <= lastWeek).slice(-MAX_WEEKS) : [];
   const currentWeekHidden = !!data && allWeeks.includes(data.current_week);
   const chartCounts = Object.fromEntries(
     weeks.map((w) => [w, Object.fromEntries(Object.entries(data!.weekly_keyword_changes[w]).map(([k, c]) => [k, c.count]))]),
@@ -247,7 +252,7 @@ export default function AnalyserPage() {
         <Card>
           <h2 style={{ margin: 0, fontSize: 17 }}>Documents collectés ({docs.length})</h2>
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {docs.map((d) => (
+            {docs.slice(0, docLimit).map((d) => (
               <div key={d.url || d.title} className="kpi">
                 <div style={{ fontWeight: 700 }}>
                   {d.title} <span style={{ fontWeight: 400, color: "#5E5870", fontSize: 13 }}>({d.source})</span>
@@ -262,6 +267,13 @@ export default function AnalyserPage() {
               </div>
             ))}
           </div>
+          {docs.length > docLimit && (
+            <div>
+              <button type="button" className="btn-primary" onClick={() => setDocLimit((n) => n + DOCS_PAGE)}>
+                Afficher {DOCS_PAGE} documents de plus
+              </button>
+            </div>
+          )}
         </Card>
       )}
     </>

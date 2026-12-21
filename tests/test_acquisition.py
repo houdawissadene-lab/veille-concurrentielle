@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 import pytest
 from unittest.mock import patch, Mock
 from src.acquisition.collector import collect
@@ -141,9 +143,11 @@ def test_collect_html_respecte_robots(mock_robots, mock_scrape):
 
 @patch('src.acquisition.social.requests.get')
 def test_collect_mastodon(mock_get):
+    recent = datetime.now(timezone.utc).isoformat()
     mock_get.return_value = Mock(json=lambda: [
-        {"url": "https://m.example/1", "content": "<p>Nouvelle <b>Samba</b></p>", "created_at": "2026-12-14T08:00:00.000Z"},
-        {"url": "https://m.example/2", "content": "", "created_at": "2026-12-14T08:00:00.000Z"}])
+        {"url": "https://m.example/1", "content": "<p>Nouvelle <b>Samba</b></p>", "created_at": recent},
+        {"url": "https://m.example/2", "content": "", "created_at": recent},
+        {"url": "https://m.example/3", "content": "Trop ancien", "created_at": "2011-10-14T08:00:00.000Z"}])
     docs = collect(Source("Mastodon", "https://m.example/api", "mastodon"))
     assert [(d.url, d.content) for d in docs] == [("https://m.example/1", "Nouvelle Samba")]
 
