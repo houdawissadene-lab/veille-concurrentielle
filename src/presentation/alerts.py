@@ -47,12 +47,17 @@ class Alert:
 
 
 def evaluate_alerts(weekly_changes: dict[str, dict[str, dict[str, Any]]],
-                    rules: AlertRules | None = None) -> list[Alert]:
-    """Alertes de la dernière semaine disponible, les plus fortes variations d'abord."""
+                    rules: AlertRules | None = None, week: str | None = None) -> list[Alert]:
+    """Alertes d'une semaine (par défaut la dernière), les plus fortes variations d'abord.
+
+    Passer `week` = dernière semaine terminée pour ne pas alerter sur une semaine en cours.
+    """
     rules = rules or AlertRules()
     if not weekly_changes:
         return []
-    week = max(weekly_changes)
+    week = week or max(weekly_changes)
+    if week not in weekly_changes:
+        return []
     alerts: list[Alert] = []
     for keyword, c in weekly_changes[week].items():
         level = _level_for(c, rules)

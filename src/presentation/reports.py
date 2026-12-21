@@ -143,8 +143,8 @@ def build_pdf(project: str, dashboard: dict[str, Any], alerts: list[dict[str, An
             pdf.para("Aucune alerte avec les règles actuelles.")
 
         pdf.h2("Tendances des mots-clés")
-        if weeks:
-            last = weeks[-1]
+        last = dashboard.get("reference_week") or (weeks[-1] if weeks else None)
+        if last in changes:
             rows = []
             for kw, c in sorted(changes[last].items(), key=lambda kv: -kv[1]["count"]):
                 pct = c.get("pct_change")
@@ -154,7 +154,7 @@ def build_pdf(project: str, dashboard: dict[str, Any], alerts: list[dict[str, An
             pdf.table(["Mot-clé", "Mentions", "Semaine préc.", "Variation", "Statut"], rows,
                       [50, 30, 35, 35, 30])
         else:
-            pdf.para("Évolution non disponible : aucun document daté.")
+            pdf.para("Évolution non disponible : il faut au moins une semaine terminée avec des documents datés.")
 
         pdf.h2("Concurrents")
         if competitors:

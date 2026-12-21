@@ -18,6 +18,7 @@ const LEVELS: { id: AlertLevel; label: string; help: string }[] = [
 
 export default function RapporterPage() {
   const {
+    alertsWeek,
     project, dataSource, setDataSource, alertThreshold, setAlertThreshold, alertLevels, toggleAlertLevel,
     alerts, alertsError, markAlertsRead, snapshot,
   } = useVeille();
@@ -44,7 +45,10 @@ export default function RapporterPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <h1>Alertes</h1>
             <span className="muted">
-              Dernière semaine disponible, comparée à la précédente. Variations calculées par la couche Intelligence.
+              {alertsWeek
+                ? `Semaine ${alertsWeek} (dernière semaine terminée), comparée à la précédente.`
+                : "Dernière semaine terminée, comparée à la précédente."}{" "}
+              Variations calculées par la couche Intelligence.
             </span>
           </div>
           <div className="segmented" role="group" aria-label="Données utilisées">
@@ -99,9 +103,14 @@ export default function RapporterPage() {
         {alertsError && <div className="error-banner" role="alert">{alertsError}</div>}
         {!alertsError && alerts.length === 0 && (
           <Notice>
-            Aucune alerte avec ces règles.{" "}
-            {dataSource === "stockage" && "Il faut au moins deux semaines de documents datés : essayez la démo ou "}
-            {dataSource === "stockage" && <Link href="/collecter">lancez une collecte</Link>}
+            {alertsWeek ? (
+              `Aucune variation au-delà de ${alertThreshold} % en ${alertsWeek} par rapport à la semaine précédente.`
+            ) : (
+              <>
+                Aucune alerte : il faut au moins deux semaines terminées de documents datés. Essayez la démo ou{" "}
+                <Link href="/collecter">lancez une collecte</Link>.
+              </>
+            )}
           </Notice>
         )}
         {alerts.length > 0 && (
