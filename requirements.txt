@@ -12,3 +12,6 @@ spacy
 boto3
 pypdf
 openpyxl
+fastapi
+uvicorn
+httpx

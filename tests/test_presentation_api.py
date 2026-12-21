@@ -1,0 +1,81 @@
+"""Tests de l'API de présentation (frontend Next.js), sans base réelle."""
+import pytest
+from fastapi.testclient import TestClient
+
+from src.common.models import CleanDocument
+from src.presentation import api, services
+from src.storage.database import Storage
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    """Stockage local vide dans un dossier temporaire."""
+    monkeypatch.setattr(services, "Storage", lambda: Storage(path=tmp_path / "veille.json"))
+    return TestClient(api.app)
+
+
+def test_health(client):
+    assert client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_results_sans_donnees(client):
+    data = client.get("/api/results").json()
+    assert data["raw_count"] == 0
+    assert data["clean_count"] == 0
+    assert data["validity_rate"] == 100.0
+    assert data["documents"] == []
+
+
+def test_dashboard_demo_contient_concurrents_et_swot(client):
+    data = client.get("/api/dashboard", params={"source": "demo"}).json()
+    assert data["source"] == "demo"
+    assert data["competitors"]["competitor_count"] == 2
+    assert set(data["swot_by_competitor"]) == {"AtlasTech", "NovaData"}
+    assert data["weekly_keyword_changes"]
+
+
+def test_dashboard_stockage_vide(client):
+    data = client.get("/api/dashboard").json()
+    assert data["document_count"] == 0
+    assert data["weekly_keyword_counts"] == {}
+
+
+def test_dashboard_source_inconnue_refusee(client):
+    assert client.get("/api/dashboard", params={"source": "web"}).status_code == 422
+
+
+def test_collect_appelle_le_pipeline_avec_les_mots_cles(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(api, "run", lambda keywords: calls.append(keywords))
+    response = client.post("/api/collect", json={"keywords": [" AI ", "", "cloud"]})
+    assert response.status_code == 200
+    assert calls == [["AI", "cloud"]]
+    assert response.json()["run"]["status"] == "Succès"
+
+
+def test_collect_sans_mot_cle_refuse(client, monkeypatch):
+    monkeypatch.setattr(api, "run", lambda keywords: pytest.fail("ne doit pas être appelé"))
+    assert client.post("/api/collect", json={"keywords": ["  "]}).status_code == 422
+
+
+def test_collect_echec_du_pipeline_signale(client, monkeypatch):
+    def boom(keywords):
+        raise RuntimeError("source injoignable")
+    monkeypatch.setattr(api, "run", boom)
+    assert client.post("/api/collect", json={"keywords": ["AI"]}).json()["run"]["status"] == "Échec"
+
+
+def test_export_csv_en_tete(client):
+    response = client.get("/api/export/csv")
+    assert response.status_code == 200
+    assert response.text.splitlines()[0] == "title,source,url,keywords,content"
+    assert "attachment; filename=veille_" in response.headers["content-disposition"]
+
+
+def test_documents_to_bundles_garde_mots_cles_et_dates():
+    doc = CleanDocument("Flux", "https://example.org/a", "Titre", "Texte",
+                        "2026-12-14T08:00:00", ["cloud"])
+    bundle = services.documents_to_bundles([doc])[0]
+    assert bundle["document_record"]["keywords_found"] == ["cloud"]
+    assert bundle["published_at"] == "2026-12-14T08:00:00"
+    assert bundle["competitor"] is None

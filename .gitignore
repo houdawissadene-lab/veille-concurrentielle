@@ -6,3 +6,5 @@ __pycache__/
 data/local/
 .vscode/
 .idea/
+node_modules/
+frontend/.next/

@@ -13,6 +13,17 @@
     python -m src.pipeline
     python -m streamlit run src/presentation/app.py
 
+Interface Next.js (couche Présentation) : deux terminaux.
+
+    # 1. API (Python)
+    uvicorn src.presentation.api:app --reload --port 8000
+    # 2. Frontend (Node.js 20 ou plus)
+    cd frontend
+    npm install
+    npm run dev
+
+Puis ouvrir http://localhost:3000. Pour une autre adresse d'API : variable `NEXT_PUBLIC_API_URL`.
+
 Si Python ne trouve pas `src`, définir `PYTHONPATH=.` (PowerShell : `$env:PYTHONPATH="."`).
 
 ## Équipe (5 membres)
