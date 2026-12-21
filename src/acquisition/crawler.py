@@ -3,17 +3,35 @@ import time
 import requests
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin, urlparse
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
 logger = logging.getLogger(__name__)
+
+USER_AGENT = 'Mozilla/5.0 (compatible; CI-Bot/1.0)'
+
+def _robots_lines(robots_url: str) -> list[str]:
+    """Lit robots.txt avec l'agent du projet : certains sites refusent celui de Python.
+
+    Accès refusé (401, 403) : tout est interdit. Fichier absent (autre 4xx) : tout est permis.
+    """
+    try:
+        with urlopen(Request(robots_url, headers={'User-Agent': USER_AGENT}), timeout=10) as response:
+            return response.read().decode('utf-8', errors='replace').splitlines()
+    except HTTPError as error:
+        if error.code in (401, 403):
+            return ['User-agent: *', 'Disallow: /']
+        if error.code < 500:
+            return []
+        raise
 
 def is_allowed_by_robots(url: str, user_agent: str = "*") -> bool:
     try:
         parsed = urlparse(url)
         robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
         rp = RobotFileParser()
-        rp.set_url(robots_url)
-        rp.read()
+        rp.parse(_robots_lines(robots_url))
         return rp.can_fetch(user_agent, url)
     except Exception:
         return True
@@ -24,7 +42,7 @@ def extract_urls(start_url: str, max_urls: int = 20, delay: float = 1.0) -> list
         return []
 
     try:
-        headers = {'User-Agent': 'Mozilla/5.0 (compatible; CI-Bot/1.0)'}
+        headers = {'User-Agent': USER_AGENT}
         response = requests.get(start_url, headers=headers, timeout=10)
         response.raise_for_status()
         

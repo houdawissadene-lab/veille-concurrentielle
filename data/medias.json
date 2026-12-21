@@ -1,13 +1,11 @@
 [
   {"name": "Le Monde Économie", "url": "https://www.lemonde.fr/economie/rss_full.xml", "type": "media"},
   {"name": "Le Monde Sport", "url": "https://www.lemonde.fr/sport/rss_full.xml", "type": "media"},
-  {"name": "Franceinfo Économie", "url": "https://www.francetvinfo.fr/economie.rss", "type": "media"},
-  {"name": "The Guardian Business", "url": "https://www.theguardian.com/business/rss", "type": "media"},
+  {"name": "Franceinfo Économie", "url": "https://www.franceinfo.fr/economie.rss", "type": "media"},
+  {"name": "The Guardian Business", "url": "https://www.theguardian.com/uk/business/rss", "type": "media"},
   {"name": "The Guardian Fashion", "url": "https://www.theguardian.com/fashion/rss", "type": "media"},
   {"name": "BBC Business", "url": "https://feeds.bbci.co.uk/news/business/rss.xml", "type": "media"},
   {"name": "Hespress", "url": "https://fr.hespress.com/feed", "type": "media"},
   {"name": "Médias24", "url": "https://medias24.com/feed/", "type": "media"},
-  {"name": "Footpack", "url": "https://www.footpack.fr/feed/", "type": "media"},
-  {"name": "Sneaker News", "url": "https://sneakernews.com/feed/", "type": "media"},
   {"name": "Hypebeast", "url": "https://hypebeast.com/feed", "type": "media"}
 ]

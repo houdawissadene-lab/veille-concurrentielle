@@ -2,12 +2,34 @@ from datetime import datetime, timezone
 
 import pytest
 from unittest.mock import patch, Mock
+from urllib.error import HTTPError
 from src.acquisition.collector import collect
-from src.acquisition.crawler import extract_urls
+from src.acquisition.crawler import _robots_lines as robots_lines, extract_urls, is_allowed_by_robots
 from src.acquisition.scraper import scrape
 from src.acquisition.api_connector import fetch_from_api
 from src.acquisition.resources import resource_to_raw_document
 from src.common.models import Source
+
+@pytest.fixture(autouse=True)
+def robots_txt_vide():
+    """Aucun accès réseau pour lire les robots.txt pendant les tests."""
+    with patch('src.acquisition.crawler._robots_lines', return_value=[]) as lines:
+        yield lines
+
+
+def test_robots_interdit(robots_txt_vide):
+    robots_txt_vide.return_value = ["User-agent: *", "Disallow: /rss"]
+    assert not is_allowed_by_robots("https://a.com/rss/1")
+    assert is_allowed_by_robots("https://a.com/autre")
+
+
+@pytest.mark.parametrize("code, allowed", [(403, False), (404, True)])
+def test_robots_refuse_ou_absent(robots_txt_vide, code, allowed):
+    robots_txt_vide.side_effect = robots_lines
+    error = HTTPError("https://a.com/robots.txt", code, "", {}, None)
+    with patch('src.acquisition.crawler.urlopen', side_effect=error):
+        assert is_allowed_by_robots("https://a.com/flux") is allowed
+
 
 def test_collect_local_feed():
     assert len(collect(Source("s", "data/samples/feed.xml"))) == 2
