@@ -62,7 +62,132 @@ def _latin1(text: Any) -> str:
     return text.encode("latin-1", "replace").decode("latin-1")
 
 
-class _Report(FPDF):
+# Couleurs + motifs de trait : les séries restent lisibles imprimées en noir et blanc.
+_SERIES = [((91, 63, 214), (0, 0)), ((194, 65, 12), (2.0, 1.2)), ((15, 118, 110), (0.6, 0.8)),
+           ((31, 27, 46), (3.0, 1.0)), ((180, 83, 9), (1.2, 0.6))]
+_GRID = (226, 223, 232)
+_INK = (94, 88, 112)
+
+
+def _nice_max(value: float) -> float:
+    """Borne haute « ronde » de l'axe vertical (1, 2, 5 × 10^n)."""
+    if value <= 0:
+        return 1
+    magnitude = 10 ** (len(str(int(value))) - 1)
+    for step in (1, 2, 5, 10):
+        if value <= step * magnitude:
+            return step * magnitude
+    return 10 * magnitude
+
+
+def _fmt(value: float) -> str:
+    return f"{value:.0f}" if float(value).is_integer() else f"{value:.1f}"
+
+
+class _Charts:
+    """Graphiques vectoriels dessinés directement avec fpdf2 (pas de dépendance en plus)."""
+
+    def _reserve(self, height: float):
+        if self.get_y() + height > self.page_break_trigger:
+            self.add_page()
+
+    def line_chart(self, labels: list[str], series: dict[str, list[float]], height: float = 62,
+                   y_title: str = ""):
+        """Une courbe par série, axe vertical à partir de 0, légende sous le graphique."""
+        if not labels or not series:
+            return
+        self._reserve(height + 16)
+        left, top = self.l_margin + 10, self.get_y() + 8
+        width = self.epw - 12
+        ymax = _nice_max(max((v for vals in series.values() for v in vals), default=0))
+
+        def x_at(i: int) -> float:
+            return left + (width * i / (len(labels) - 1) if len(labels) > 1 else width / 2)
+
+        def y_at(v: float) -> float:
+            return top + height - height * v / ymax
+
+        self.set_font("Helvetica", "", 7)
+        self.set_text_color(*_INK)
+        self.set_line_width(0.2)
+        for frac in (0, 0.5, 1):
+            y = y_at(ymax * frac)
+            self.set_draw_color(*_GRID)
+            self.line(left, y, left + width, y)
+            self.set_xy(self.l_margin, y - 2)
+            self.cell(9, 4, _fmt(ymax * frac), align="R")
+        if y_title:
+            self.set_xy(self.l_margin, top - 5)
+            self.cell(0, 4, _latin1(y_title))
+
+        step = max(1, -(-len(labels) // 8))  # au plus ~8 étiquettes lisibles
+        for i, label in enumerate(labels):
+            last_i = len(labels) - 1
+            if i == last_i or (i % step == 0 and last_i - i >= step * 0.7):
+                self.set_xy(x_at(i) - 10, top + height + 1)
+                self.cell(20, 4, _latin1(label), align="C")
+
+        for idx, (name, values) in enumerate(series.items()):
+            color, dash = _SERIES[idx % len(_SERIES)]
+            self.set_draw_color(*color)
+            self.set_fill_color(*color)
+            self.set_line_width(0.6)
+            self.set_dash_pattern(dash=dash[0], gap=dash[1])
+            points = [(x_at(i), y_at(v)) for i, v in enumerate(values)]
+            if len(points) > 1:
+                self.polyline(points)
+            self.set_dash_pattern()
+            for x, y in points:
+                self.circle(x, y, 0.7, style="F")
+
+        legend_y = top + height + 7
+        x = left
+        self.set_font("Helvetica", "", 8)
+        for idx, name in enumerate(series):
+            color, dash = _SERIES[idx % len(_SERIES)]
+            self.set_draw_color(*color)
+            self.set_line_width(0.6)
+            self.set_dash_pattern(dash=dash[0], gap=dash[1])
+            self.line(x, legend_y + 2, x + 8, legend_y + 2)
+            self.set_dash_pattern()
+            self.set_xy(x + 9, legend_y)
+            label = _latin1(name)
+            self.cell(self.get_string_width(label) + 2, 4, label)
+            x += self.get_string_width(label) + 16
+        self.set_line_width(0.2)
+        self.set_draw_color(0, 0, 0)
+        self.set_text_color(31, 27, 46)
+        self.set_xy(self.l_margin, legend_y + 7)
+
+    def bar_chart(self, items: list[tuple[str, float]], unit: str = "", title: str = ""):
+        """Barres horizontales triées, valeur écrite au bout de chaque barre."""
+        if not items:
+            return
+        bar_h, gap = 5, 2.5
+        self._reserve(len(items) * (bar_h + gap) + 10)
+        if title:
+            self.para(title, 9, "B")
+        label_w = 35
+        left = self.l_margin + label_w
+        width = self.epw - label_w - 25
+        vmax = max(v for _, v in items) or 1
+        y = self.get_y() + 1
+        self.set_font("Helvetica", "", 8)
+        for label, value in sorted(items, key=lambda kv: -kv[1]):
+            self.set_text_color(31, 27, 46)
+            self.set_xy(self.l_margin, y)
+            self.cell(label_w - 2, bar_h, _latin1(label), align="R")
+            self.set_fill_color(*_SERIES[0][0])
+            self.rect(left, y, max(width * value / vmax, 0.5), bar_h, style="F")
+            self.set_xy(left + width * value / vmax + 1.5, y)
+            self.set_text_color(*_INK)
+            self.cell(22, bar_h, _latin1(f"{_fmt(value)} {unit}".strip()))
+            y += bar_h + gap
+        self.set_text_color(31, 27, 46)
+        self.set_xy(self.l_margin, y + 2)
+
+
+class _Report(_Charts, FPDF):
     def __init__(self, project: str):
         super().__init__(format="A4")
         self.project = project
@@ -150,6 +275,12 @@ def build_pdf(project: str, dashboard: dict[str, Any], alerts: list[dict[str, An
                 pct = c.get("pct_change")
                 rows.append([kw, c["count"], c.get("previous_count") if c.get("previous_count") is not None else "-",
                              "-" if pct is None else f"{pct:+.0f} %", c.get("status", "")])
+            shown = [w for w in weeks if w <= last]
+            keywords = sorted(changes[last])
+            pdf.para(f"Mentions par semaine jusqu'à {last}, dernière semaine terminée"
+                     " (les semaines sans article valent 0).", 9)
+            pdf.line_chart(shown, {kw: [changes[w].get(kw, {}).get("count", 0) for w in shown]
+                                   for kw in keywords}, y_title="Mentions")
             pdf.para(f"Semaine {last} comparée à la précédente.", 9)
             pdf.table(["Mot-clé", "Mentions", "Semaine préc.", "Variation", "Statut"], rows,
                       [50, 30, 35, 35, 30])
@@ -166,6 +297,15 @@ def build_pdf(project: str, dashboard: dict[str, Any], alerts: list[dict[str, An
                 rows.append([p["competitor"], p["document_count"], topics, prices])
             pdf.table(["Concurrent", "Documents", "Thèmes principaux", "Prix moyen (min-max)"], rows,
                       [35, 22, 70, 53])
+            pdf.ln(3)
+            pdf.bar_chart([(p["competitor"], p["document_count"]) for p in competitors],
+                          "doc.", "Documents par concurrent")
+            currencies = {cur for p in competitors for cur in p.get("price_stats_by_currency", {})}
+            if len(currencies) == 1:
+                cur = currencies.pop()
+                pdf.bar_chart([(p["competitor"], round(p["price_stats_by_currency"][cur]["average"], 1))
+                               for p in competitors if cur in p.get("price_stats_by_currency", {})],
+                              cur, f"Prix moyen ({cur})")
         else:
             pdf.para("Aucun concurrent identifié dans les documents.")
 
