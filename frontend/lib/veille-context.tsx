@@ -4,8 +4,11 @@
 // Provisoire : l'état vit dans le navigateur tant que l'API ne sauvegarde pas les projets.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import { getResults, postCollect, splitList } from "./api";
-import { EMPTY_SNAPSHOT, type RunItem, type Snapshot } from "./types";
+import { getAlerts, getResults, postCollect, splitList } from "./api";
+import { EMPTY_SNAPSHOT, type AlertItem, type AlertLevel, type DashboardSource, type RunItem, type Snapshot } from "./types";
+
+const ALL_LEVELS: AlertLevel[] = ["baisse", "variation", "opportunite"];
+const SEEN_KEY = "radar-alertes-lues";
 
 export const API_DOWN_MESSAGE =
   "Backend non connecté (lancez uvicorn src.presentation.api:app --reload sur le port 8000).";
@@ -38,6 +41,18 @@ type VeilleState = {
   isCollecting: boolean;
   errorMsg: string;
   collect: () => Promise<void>;
+
+  // Alertes (écran Rapporter + badge de l'en-tête)
+  dataSource: DashboardSource;
+  setDataSource: (v: DashboardSource) => void;
+  alertThreshold: number;
+  setAlertThreshold: (v: number) => void;
+  alertLevels: AlertLevel[];
+  toggleAlertLevel: (l: AlertLevel) => void;
+  alerts: AlertItem[];
+  alertsError: string;
+  unreadAlerts: number;
+  markAlertsRead: () => void;
 };
 
 const VeilleContext = createContext<VeilleState | null>(null);
@@ -72,6 +87,49 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
       })
       .catch(() => setErrorMsg(API_DOWN_MESSAGE));
   }, []);
+
+  const [dataSource, setDataSource] = useState<DashboardSource>("stockage");
+  const [alertThreshold, setAlertThreshold] = useState(10);
+  const [alertLevels, setAlertLevels] = useState<AlertLevel[]>(ALL_LEVELS);
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [alertsError, setAlertsError] = useState("");
+  const [seenIds, setSeenIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      setSeenIds(JSON.parse(localStorage.getItem(SEEN_KEY) || "[]"));
+    } catch {
+      setSeenIds([]);
+    }
+  }, []);
+
+  // Recalcule les alertes quand les règles, la source ou les données changent.
+  useEffect(() => {
+    if (!alertLevels.length) {
+      setAlerts([]);
+      return;
+    }
+    let cancelled = false;
+    getAlerts(dataSource, alertThreshold, alertLevels)
+      .then((r) => {
+        if (cancelled) return;
+        setAlerts(r.alerts);
+        setAlertsError("");
+      })
+      .catch(() => !cancelled && setAlertsError("Alertes indisponibles : l'API ne répond pas."));
+    return () => {
+      cancelled = true;
+    };
+  }, [dataSource, alertThreshold, alertLevels, runHistory.length]);
+
+  const unreadAlerts = alerts.filter((a) => !seenIds.includes(a.id)).length;
+  const markAlertsRead = useCallback(() => {
+    setSeenIds((prev) => {
+      const next = Array.from(new Set([...prev, ...alerts.map((a) => a.id)]));
+      localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, [alerts]);
 
   useEffect(() => {
     document.body.classList.toggle("dark", darkMode);
@@ -112,9 +170,13 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
       customUrlType, setCustomUrlType, urlsInput, setUrlsInput,
       socialPlatforms, toggleSocial: (p) => setSocialPlatforms((prev) => toggle(prev, p)),
       snapshot, runHistory, isCollecting, errorMsg, collect,
+      dataSource, setDataSource, alertThreshold, setAlertThreshold,
+      alertLevels, toggleAlertLevel: (l) => setAlertLevels((prev) => toggle(prev, l) as AlertLevel[]),
+      alerts, alertsError, unreadAlerts, markAlertsRead,
     }),
     [project, searchQuery, darkMode, goal, theme, keywordsText, sourceTypes, customUrlType,
-     urlsInput, socialPlatforms, snapshot, runHistory, isCollecting, errorMsg, collect],
+     urlsInput, socialPlatforms, snapshot, runHistory, isCollecting, errorMsg, collect,
+     dataSource, alertThreshold, alertLevels, alerts, alertsError, unreadAlerts, markAlertsRead],
   );
 
   return <VeilleContext.Provider value={value}>{children}</VeilleContext.Provider>;

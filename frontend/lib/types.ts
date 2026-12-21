@@ -4,6 +4,7 @@ export type DocItem = {
   title: string;
   source: string;
   url: string;
+  published: string;
   keywords: string[];
   content: string;
 };
@@ -100,4 +101,27 @@ export type Dashboard = {
     competitors: CompetitorProfile[];
   };
   swot_by_competitor: Record<string, SwotResult>;
+};
+
+// ── Alertes (GET /api/alerts) ──
+
+export type AlertLevel = "baisse" | "variation" | "opportunite";
+
+export type AlertItem = {
+  id: string;
+  level: AlertLevel;
+  label: string;
+  week: string;
+  keyword: string;
+  message: string;
+  count: number;
+  previous_count: number | null;
+  pct_change: number | null;
+};
+
+export type AlertsResponse = {
+  source: DashboardSource;
+  threshold_pct: number;
+  levels: AlertLevel[];
+  alerts: AlertItem[];
 };

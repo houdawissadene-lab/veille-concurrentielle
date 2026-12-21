@@ -1,5 +1,13 @@
 // Appels vers l'API Python. Le frontend ne parle jamais directement au pipeline.
-import type { CollectRequest, CollectResponse, Dashboard, DashboardSource, Snapshot } from "./types";
+import type {
+  AlertLevel,
+  AlertsResponse,
+  CollectRequest,
+  CollectResponse,
+  Dashboard,
+  DashboardSource,
+  Snapshot,
+} from "./types";
 
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -25,7 +33,26 @@ export function getDashboard(source: DashboardSource): Promise<Dashboard> {
   return request<Dashboard>(`/api/dashboard?source=${source}`);
 }
 
-export const csvExportUrl = `${API_BASE}/api/export/csv`;
+export function getAlerts(source: DashboardSource, threshold: number, levels: AlertLevel[]): Promise<AlertsResponse> {
+  const params = new URLSearchParams({ source, threshold: String(threshold) });
+  levels.forEach((l) => params.append("level", l));
+  return request<AlertsResponse>(`/api/alerts?${params}`);
+}
+
+function withParams(path: string, params: Record<string, string | undefined>): string {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => v && q.set(k, v));
+  const qs = q.toString();
+  return `${API_BASE}${path}${qs ? `?${qs}` : ""}`;
+}
+
+export function csvExportUrl(filters: { source?: string; keyword?: string; since?: string } = {}): string {
+  return withParams("/api/export/csv", filters);
+}
+
+export function pdfExportUrl(project: string, source: DashboardSource, threshold: number): string {
+  return withParams("/api/export/pdf", { project, source, threshold: String(threshold) });
+}
 
 /** Découpe un texte en liste, sans éléments vides. */
 export function splitList(text: string, separator: string | RegExp): string[] {
