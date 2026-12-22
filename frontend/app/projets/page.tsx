@@ -5,10 +5,16 @@ import { useState } from "react";
 
 import Card from "@/components/Card";
 import { ApiError } from "@/lib/api";
+import { STEPS, stepLock } from "@/lib/steps";
 import { useVeille, type Project } from "@/lib/veille-context";
 
 function errorText(e: unknown): string {
   return e instanceof ApiError ? e.message : "L'API ne répond pas. Vérifiez qu'elle est lancée.";
+}
+
+/** Page la plus avancée déjà ouverte pour ce projet, sans aller jusqu'au rapport. */
+function firstPage(p: Project): string {
+  return STEPS.filter((s) => s.id <= 4 && !stepLock(s.id, p, undefined)).at(-1)!.href;
 }
 
 export default function ProjetsPage() {
@@ -98,7 +104,7 @@ function ProjectRow({ project: p }: { project: Project }) {
               className="btn-secondary"
               onClick={() => {
                 selectProject(p.id);
-                router.push(p.documentCount ? "/analyser" : "/configurer");
+                router.push(firstPage(p));
               }}
             >
               Ouvrir

@@ -14,6 +14,9 @@ export type RunItem = {
   started_at: string;
   duration: string;
   status: string;
+  /** Réglages de la collecte (absents des collectes les plus anciennes). */
+  keywords?: string[];
+  competitors?: string[];
   saved: number;
   rejected: number;
 };
@@ -21,6 +24,8 @@ export type RunItem = {
 export type Snapshot = {
   raw_count: number;
   clean_count: number;
+  /** Documents gardés mais sans lien avec les réglages actuels du projet. */
+  hidden_count: number;
   rejected_count: number;
   validity_rate: number;
   trends: Record<string, number>;
@@ -75,6 +80,7 @@ export type SourcesInfo = {
 export const EMPTY_SNAPSHOT: Snapshot = {
   raw_count: 0,
   clean_count: 0,
+  hidden_count: 0,
   rejected_count: 0,
   validity_rate: 100,
   trends: {},

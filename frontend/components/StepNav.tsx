@@ -3,17 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export const STEPS = [
-  { id: 1, label: "Projets", href: "/projets" },
-  { id: 2, label: "Configurer", href: "/configurer" },
-  { id: 3, label: "Collecter", href: "/collecter" },
-  { id: 4, label: "Analyser", href: "/analyser" },
-  { id: 5, label: "Rapporter", href: "/rapporter" },
-];
+import { STEPS } from "@/lib/steps";
+import { useVeille } from "@/lib/veille-context";
 
-/** Barre de navigation du parcours en 5 étapes. */
+/** Barre du parcours : une étape reste bloquée tant que la précédente n'est pas faite. */
 export default function StepNav() {
   const pathname = usePathname();
+  const { projectId, lockOf } = useVeille();
   const active = STEPS.find((s) => pathname.startsWith(s.href))?.id ?? 0;
 
   return (
@@ -22,11 +18,15 @@ export default function StepNav() {
         {STEPS.map((s, idx) => {
           const isCurrent = active === s.id;
           const isDone = s.id < active;
+          const lock = projectId ? lockOf(s.id) : null;
+          const locked = s.id > 1 && (!projectId || lock !== null);
           return (
             <li key={s.id} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <Link
+              <StepLink
                 href={s.href}
-                aria-current={isCurrent ? "step" : undefined}
+                current={isCurrent}
+                locked={locked}
+                reason={lock?.reason}
                 style={{
                   background: isCurrent ? "#1F1B2E" : "transparent",
                   color: isCurrent ? "#FFFFFF" : isDone ? "#1F1B2E" : "#6B6578",
@@ -39,6 +39,8 @@ export default function StepNav() {
                   alignItems: "center",
                   gap: 10,
                   minHeight: 44,
+                  opacity: locked && !isCurrent ? 0.5 : 1,
+                  cursor: locked ? "not-allowed" : "pointer",
                 }}
               >
                 <span
@@ -59,12 +61,31 @@ export default function StepNav() {
                   {s.id}
                 </span>
                 {s.label}
-              </Link>
+              </StepLink>
               {idx < STEPS.length - 1 && <span aria-hidden="true" style={{ width: 28, height: 1, background: "#CFC9DA" }} />}
             </li>
           );
         })}
       </ol>
     </nav>
+  );
+}
+
+type StepLinkProps = {
+  href: string;
+  current: boolean;
+  locked: boolean;
+  reason?: string;
+  style: React.CSSProperties;
+  children: React.ReactNode;
+};
+
+/** Lien vers une étape, ou simple texte si elle est bloquée. */
+function StepLink({ href, current, locked, reason, style, children }: StepLinkProps) {
+  const ariaCurrent = current ? "step" : undefined;
+  return locked ? (
+    <span aria-disabled="true" aria-current={ariaCurrent} title={reason} style={style}>{children}</span>
+  ) : (
+    <Link href={href} aria-current={ariaCurrent} style={style}>{children}</Link>
   );
 }

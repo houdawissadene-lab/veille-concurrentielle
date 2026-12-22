@@ -8,6 +8,7 @@ import {
   ApiError, getAlerts, getProjects, getResults, getSources, postCollect, postProject, putProject, removeProject,
   splitList,
 } from "./api";
+import { currentRunId, stepLock, type Lock } from "./steps";
 import {
   EMPTY_SNAPSHOT,
   type AlertItem,
@@ -24,6 +25,7 @@ import {
 const ALL_LEVELS: AlertLevel[] = ["baisse", "variation", "opportunite"];
 const SEEN_KEY = "radar-alertes-lues";
 const ACTIVE_KEY = "radar-projet-actif";
+const ANALYSED_KEY = "radar-analyses-vues";
 const SAVE_DELAY_MS = 600;
 
 /** Projet tel que saisi à l'écran : les listes restent en texte pendant la frappe. */
@@ -81,6 +83,10 @@ type VeilleState = {
   deleteProject: (id: string) => Promise<void>;
   /** Change après chaque collecte : sert à recharger les écrans. */
   dataVersion: number;
+  /** Ce qui bloque une étape du parcours, ou null si elle est ouverte. */
+  lockOf: (step: number) => Lock | null;
+  /** À appeler quand l'analyse de la dernière collecte est affichée : ouvre l'étape Rapporter. */
+  markAnalysed: () => void;
   searchQuery: string;
   setSearchQuery: (v: string) => void;
   darkMode: boolean;
@@ -150,6 +156,30 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
 
   const active = projects.find((p) => p.id === projectId);
 
+  /** Projet → dernière collecte dont l'analyse a été consultée. */
+  const [analysed, setAnalysed] = useState<Record<string, string>>({});
+  useEffect(() => {
+    try {
+      setAnalysed(JSON.parse(localStorage.getItem(ANALYSED_KEY) ?? "{}"));
+    } catch {
+      /* valeur illisible : on repart de zéro */
+    }
+  }, []);
+  const lockOf = useCallback(
+    (step: number) => (active ? stepLock(step, active, analysed[active.id]) : null),
+    [active, analysed],
+  );
+  const runId = active ? currentRunId(active) : null;
+  const markAnalysed = useCallback(() => {
+    if (!projectId || !runId) return;
+    setAnalysed((prev) => {
+      if (prev[projectId] === runId) return prev;
+      const next = { ...prev, [projectId]: runId };
+      localStorage.setItem(ANALYSED_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, [projectId, runId]);
+
   const [snapshot, setSnapshot] = useState<Snapshot>(EMPTY_SNAPSHOT);
   const runHistory = active?.runs ?? NO_RUNS;
   const [isCollecting, setIsCollecting] = useState(false);
@@ -176,15 +206,18 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!projectId) return;
     localStorage.setItem(ACTIVE_KEY, projectId);
-    let cancelled = false;
     setSnapshot(EMPTY_SNAPSHOT);
+  }, [projectId]);
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
     getResults(projectId)
       .then((data) => !cancelled && setSnapshot(data))
       .catch(() => !cancelled && setErrorMsg(API_DOWN_MESSAGE));
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, dataVersion]);
 
   // Enregistre les réglages modifiés peu après la dernière frappe.
   useEffect(() => {
@@ -195,10 +228,19 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
       ids.forEach((id) => {
         const p = projectsRef.current.find((x) => x.id === id);
         if (p) {
-          putProject(id, toBody(p)).catch(() => {
-            unsaved.current.add(id);
-            setErrorMsg("Les réglages du projet n'ont pas pu être enregistrés. Vérifiez que l'API tourne.");
-          });
+          putProject(id, toBody(p)).then(
+            (saved) => {
+              setProjects((prev) =>
+                prev.map((x) => (x.id === id ? { ...x, documentCount: saved.document_count ?? x.documentCount } : x)),
+              );
+              // Les documents affichés dépendent des mots-clés et des concurrents du projet.
+              setDataVersion((v) => v + 1);
+            },
+            () => {
+              unsaved.current.add(id);
+              setErrorMsg("Les réglages du projet n'ont pas pu être enregistrés. Vérifiez que l'API tourne.");
+            },
+          );
         }
       });
     }, SAVE_DELAY_MS);
@@ -340,7 +382,7 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<VeilleState>(
     () => ({
       projects, projectId, project: active?.name ?? "", selectProject: setProjectId,
-      createProject, renameProject, deleteProject, dataVersion,
+      createProject, renameProject, deleteProject, dataVersion, lockOf, markAnalysed,
       searchQuery, setSearchQuery,
       darkMode, toggleDarkMode: () => setDarkMode((d) => !d),
       goal: active?.goal ?? "", setGoal: (goal) => update({ goal }),
@@ -359,7 +401,7 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
       alertLevels, toggleAlertLevel: (l) => setAlertLevels((prev) => toggle(prev, l) as AlertLevel[]),
       alerts, alertsWeek, alertsError, unreadAlerts, markAlertsRead,
     }),
-    [projects, projectId, active, createProject, renameProject, deleteProject, dataVersion, update,
+    [projects, projectId, active, createProject, renameProject, deleteProject, dataVersion, lockOf, markAnalysed, update,
      searchQuery, darkMode, snapshot, runHistory, isCollecting, errorMsg, collect, lastCollect, sourcesInfo,
      dataSource, alertThreshold, alertLevels, alerts, alertsWeek, alertsError, unreadAlerts, markAlertsRead],
   );

@@ -3,6 +3,7 @@ import { DM_Sans } from "next/font/google";
 
 import ErrorBanner from "@/components/ErrorBanner";
 import Header from "@/components/Header";
+import StepGate from "@/components/StepGate";
 import StepNav from "@/components/StepNav";
 import { VeilleProvider } from "@/lib/veille-context";
 
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <StepNav />
             <main className="page">
               <ErrorBanner />
-              {children}
+              <StepGate>{children}</StepGate>
             </main>
           </div>
         </VeilleProvider>

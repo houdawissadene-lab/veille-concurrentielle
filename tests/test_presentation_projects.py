@@ -81,3 +81,26 @@ def test_supprimer_un_projet_garde_les_autres(client):
     with services.open_storage() as storage:
         assert storage.load_raw(baskets) == [] and storage.load_bundles(baskets) == []
         assert len(storage.load_bundles(ia)) == 1
+
+
+def test_seuls_les_reglages_actuels_sont_affiches(client):
+    """Changer les mots-clés d'un projet ne laisse pas ceux des anciennes collectes à l'écran."""
+    project_id = create(client, "Baskets").json()["id"]
+    params = {"project_id": project_id}
+    run = collect(client, project_id, keywords=["adidas"], competitors=["Nike"])["run"]
+    assert (run["keywords"], run["competitors"]) == (["adidas"], ["Nike"])
+    assert run["saved"] == 1  # documents de cette collecte, pas le total du projet
+    url = f"/api/projects/{project_id}"
+
+    changed = client.put(url, json={"name": "Baskets", "keywords": ["cloud"], "competitors": ["OpenAI"]}).json()
+    assert changed["document_count"] == 1
+    assert list(client.get("/api/results", params=params).json()["trends"]) == ["cloud"]
+    dashboard = client.get("/api/dashboard", params=params).json()
+    assert [c["competitor"] for c in dashboard["competitors"]["competitors"]] == ["OpenAI"]
+    assert "adidas" not in str(dashboard["weekly_keyword_changes"])
+
+    client.put(url, json={"name": "Baskets", "keywords": ["shoes"]})
+    hidden = client.get("/api/results", params=params).json()
+    assert (hidden["clean_count"], hidden["hidden_count"], hidden["documents"]) == (0, 1, [])
+    with services.open_storage() as storage:
+        assert len(storage.load_bundles(project_id)) == 1  # rien n'est supprimé

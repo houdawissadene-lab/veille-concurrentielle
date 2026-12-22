@@ -13,6 +13,7 @@ const SOCIAL_PLATFORMS = ["Reddit", "Mastodon", "Bluesky"];
 
 export default function ConfigurerPage() {
   const v = useVeille();
+  const lock = v.lockOf(3);
   const supported = v.sourcesInfo?.supported;
   // Tant que l'API ne répond pas, on n'affiche aucun avertissement.
   const typeSupported = (t: string) => !supported || supported.source_types.includes(t);
@@ -91,9 +92,13 @@ export default function ConfigurerPage() {
         <textarea rows={3} value={v.urlsInput} onChange={(e) => v.setUrlsInput(e.target.value)} />
       </label>
       <div>
-        <Link href="/collecter" className="btn-primary">
-          Aller à la collecte →
-        </Link>
+        {lock ? (
+          <span className="muted">{lock.reason}</span>
+        ) : (
+          <Link href="/collecter" className="btn-primary">
+            Aller à la collecte →
+          </Link>
+        )}
       </div>
     </Card>
   );

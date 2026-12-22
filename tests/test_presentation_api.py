@@ -131,7 +131,7 @@ def test_collect_transmet_les_reglages_et_signale_les_ignores(client, monkeypatc
 
     def fake_run(keywords, sources, competitors, watch_id):
         calls.append((sources, competitors))
-        return [{"name": s.name, "type": s.type, "url": s.url, "documents": 0} for s in sources]
+        return [{"name": s.name, "type": s.type, "url": s.url, "documents": 0, "saved": 0} for s in sources]
 
     monkeypatch.setattr(api, "run", fake_run)
     data = client.post("/api/collect", json={

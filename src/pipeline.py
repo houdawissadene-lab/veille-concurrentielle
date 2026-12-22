@@ -3,6 +3,7 @@
 import argparse
 import json
 import tempfile
+from collections import Counter
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -104,7 +105,7 @@ def run(keywords: list[str], sources: list[Source] | None = None,
     watch_id : projet auquel rattacher les documents.
     Les flux de médias (type "media") parlent de tout : on n'en garde que les
     articles qui citent un mot-clé ou un concurrent.
-    Renvoie, pour chaque source, le nombre de documents lus et gardés.
+    Renvoie, pour chaque source, le nombre de documents lus, gardés, puis enregistrés (sans les doublons).
     """
     from src.acquisition.collector import collect
     from src.sources.registry import load_sources
@@ -129,8 +130,9 @@ def run(keywords: list[str], sources: list[Source] | None = None,
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "items.json"
         path.write_text(json.dumps(items), encoding="utf-8")
-        run_pipeline(path, competitors=competitors)
-    return summary
+        bundles = run_pipeline(path, competitors=competitors)
+    saved = Counter(b["source_name"] for b in bundles)
+    return [{**row, "saved": saved[row["name"]]} for row in summary]
 
 
 def parse_args():

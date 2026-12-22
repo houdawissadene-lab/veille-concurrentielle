@@ -83,7 +83,8 @@ def post_project(body: ProjectBody):
 def put_project(project_id: ProjectId, body: ProjectBody):
     with services.open_storage() as storage:
         try:
-            return projects.update_project(storage, project_id, body)
+            project = projects.update_project(storage, project_id, body)
+            return {**project, "document_count": len(services.load_bundles(storage, project_id))}
         except projects.DuplicateName as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -158,13 +159,16 @@ def post_collect(req: CollectRequest):
             logger.exception("Échec de la collecte")
             status = "Échec"
         snap = services.snapshot(project_id=project_id)
+        saved = sum(s["saved"] for s in source_counts)
         run_info = {
             "id": f"run-{started.strftime('%Y%m%d-%H%M%S')}",
             "started_at": started.strftime("%d/%m/%Y %H:%M"),
             "duration": f"{round(time.perf_counter() - t0, 2)} s",
             "status": status,
-            "saved": snap["clean_count"],
-            "rejected": snap["rejected_count"],
+            "keywords": keywords,
+            "competitors": competitors,
+            "saved": saved,
+            "rejected": sum(s["documents"] for s in source_counts) - saved,
         }
         with services.open_storage() as storage:
             projects.add_run(storage, project_id, run_info)
