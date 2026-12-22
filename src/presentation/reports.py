@@ -262,6 +262,12 @@ def build_pdf(project: str, dashboard: dict[str, Any], alerts: list[dict[str, An
                     (dashboard.get("latest_publication") or "-")[:10]]],
                   [30, 30, 30, 30, 60])
 
+        insights = dashboard.get("insights") or {}
+        if insights.get("summary"):
+            pdf.h2("En bref")
+            for line in insights["summary"]:
+                pdf.para(f"- {line}", 10)
+
         pdf.h2("Alertes de la période")
         if alerts:
             pdf.table(["Niveau", "Mot-clé", "Semaine", "Détail"],
@@ -292,11 +298,14 @@ def build_pdf(project: str, dashboard: dict[str, Any], alerts: list[dict[str, An
 
         pdf.h2("Concurrents")
         if competitors:
+            themes = {d["competitor"]: list(d["themes"])
+                      for d in (dashboard.get("insights") or {}).get("competitors", [])}
             rows = []
             for p in competitors:
                 prices = " · ".join(f"{s['average']:.1f} {cur} ({s['min']:.0f}-{s['max']:.0f})"
                                     for cur, s in p.get("price_stats_by_currency", {}).items()) or "-"
-                topics = ", ".join([t for t in p.get("topics", {}) if t not in TECHNICAL_TOPICS][:3]) or "-"
+                topics = [t for t in p.get("topics", {}) if t not in TECHNICAL_TOPICS]
+                topics = ", ".join((topics or themes.get(p["competitor"], []))[:3]) or "-"
                 rows.append([p["competitor"], p["document_count"], topics, prices])
             pdf.table(["Concurrent", "Documents", "Thèmes principaux", "Prix moyen (min-max)"], rows,
                       [35, 22, 70, 53])
@@ -312,6 +321,25 @@ def build_pdf(project: str, dashboard: dict[str, Any], alerts: list[dict[str, An
         else:
             pdf.para("Aucun concurrent identifié dans les documents.")
 
+        details = insights.get("competitors") or []
+        if details:
+            pdf.h2("Part de mentions et ton des titres")
+            pdf.table(["Concurrent", "Articles", "Part", "Positifs", "Négatifs", "Sans ton repéré"],
+                      [[d["competitor"], d["documents"], f"{d['share_pct']:.0f} %", d["tone"]["positif"],
+                        d["tone"]["negatif"], d["tone"]["indetermine"]] for d in details],
+                      [50, 25, 20, 25, 25, 35])
+        if insights.get("themes"):
+            pdf.h2("Thèmes des articles")
+            names = [d["competitor"] for d in details[:4]]
+            pdf.table(["Thème", "Articles", *names],
+                      [[t["theme"], t["count"], *(t["by_competitor"].get(n, 0) for n in names)]
+                       for t in insights["themes"]],
+                      [60, 24, *([24] * len(names))])
+        if insights.get("highlights"):
+            pdf.h2("Articles à lire en premier")
+            for h in insights["highlights"]:
+                pdf.para(f"- {h['title']} ({h['publisher']}, {(h['published'] or '-')[:10]})", 9)
+
         labels = [("strengths", "Forces"), ("weaknesses", "Faiblesses"),
                   ("opportunities", "Opportunités"), ("threats", "Menaces")]
         for name, result in (dashboard.get("swot_by_competitor") or {}).items():
@@ -325,7 +353,7 @@ def build_pdf(project: str, dashboard: dict[str, Any], alerts: list[dict[str, An
                 for f in findings:
                     refs = "; ".join(result.get("sources", {}).get(i, {}).get("title", i)
                                      for i in f.get("source_ids", []))
-                    pdf.para(f"- {f['statement']} (source : {refs})", 9)
+                    pdf.para(f"- {f['statement']} (sources : {refs})", 9)
 
         data = bytes(pdf.output())
         logger.info("Rapport PDF généré pour %s (%d octets)", project, len(data))

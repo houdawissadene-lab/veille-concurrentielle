@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 from src.common.models import CleanDocument
 from src.intelligence.analyzer import keyword_trends
 from src.intelligence.demo_data import make_demo_bundles
+from src.intelligence.insights import detailed_insights, detailed_swot
 from src.intelligence.report import analyze_processed_bundles
 from src.presentation.projects import DEFAULT_ID, ProjectNotFound, get_project, list_projects
 from src.processing.cleaner import find_keywords
@@ -137,6 +138,7 @@ def dashboard(source: str = "stockage", storage: Storage | None = None,
         if not bundles:
             logger.warning("Aucun document collecté : tableau de bord vide")
     report = analyze_processed_bundles(bundles)
+    week = reference_week(list(report["weekly_keyword_changes"]), today)
     logger.info("Tableau de bord calculé (%s, %d documents)", source, len(bundles))
     return {
         "source": source,
@@ -144,8 +146,10 @@ def dashboard(source: str = "stockage", storage: Storage | None = None,
         "availability": availability(bundles),
         "latest_publication": latest_publication(bundles),
         "current_week": iso_week(today or date.today()),
-        "reference_week": reference_week(list(report["weekly_keyword_changes"]), today),
+        "reference_week": week,
         **report,
+        "swot_by_competitor": {name: detailed_swot(name, bundles) for name in report["swot_by_competitor"]},
+        "insights": detailed_insights(bundles, report["weekly_keyword_changes"], week),
     }
 
 

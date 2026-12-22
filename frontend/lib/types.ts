@@ -123,6 +123,35 @@ export type SwotResult = {
   method: string;
 };
 
+export type ToneCounts = { positif: number; negatif: number; indetermine: number };
+
+/** Analyse détaillée par règles sur les mots des titres (src/intelligence/insights.py). */
+export type Insights = {
+  summary: string[];
+  competitors: {
+    competitor: string;
+    documents: number;
+    share_pct: number;
+    last_week: KeywordChange | null;
+    tone: ToneCounts;
+    themes: Record<string, number>;
+    publishers: Record<string, number>;
+  }[];
+  weekly_competitor_counts: Record<string, Record<string, number>>;
+  themes: { theme: string; count: number; by_competitor: Record<string, number> }[];
+  without_theme: number;
+  tone: ToneCounts;
+  publishers: Record<string, number>;
+  highlights: {
+    title: string;
+    url: string;
+    publisher: string;
+    published: string | null;
+    media_count: number;
+    reasons: string[];
+  }[];
+};
+
 export type Dashboard = {
   source: DashboardSource;
   document_count: number;
@@ -138,6 +167,7 @@ export type Dashboard = {
     competitors: CompetitorProfile[];
   };
   swot_by_competitor: Record<string, SwotResult>;
+  insights: Insights;
 };
 
 // ── Alertes (GET /api/alerts) ──

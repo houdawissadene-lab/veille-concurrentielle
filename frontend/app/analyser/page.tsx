@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import Card from "@/components/Card";
 import KpiCard, { KpiGrid } from "@/components/KpiCard";
+import { HighlightsCard, ShareCard, SummaryCard, ThemesCard } from "@/components/InsightCards";
 import Notice from "@/components/Notice";
 import SwotGrid from "@/components/SwotGrid";
 import TrendStatus from "@/components/TrendStatus";
@@ -155,6 +156,8 @@ export default function AnalyserPage() {
         )}
       </Card>
 
+      {data && av?.documents && <SummaryCard insights={data.insights} />}
+
       {data && av?.documents && (
         <Card>
           <div className="section-head">
@@ -213,9 +216,17 @@ export default function AnalyserPage() {
       )}
 
       {data && av?.documents && (
+        <>
+          <ShareCard insights={data.insights} weeks={weeks} />
+          <ThemesCard insights={data.insights} documentCount={data.document_count} />
+          <HighlightsCard insights={data.insights} />
+        </>
+      )}
+
+      {data && av?.documents && (
         <Card>
           <div className="section-head">
-            <h2>Concurrents</h2>
+            <h2>Comparaison et SWOT</h2>
             {profiles.length > 0 && (
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
                 Concurrent

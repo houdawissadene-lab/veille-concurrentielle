@@ -32,14 +32,7 @@ export default function SwotGrid({ result }: { result: SwotResult }) {
                   {findings.map((f, i) => (
                     <li key={`${key}-${i}`}>
                       {f.statement}
-                      {f.source_ids.map((id) => {
-                        const src = result.sources[id];
-                        return src ? (
-                          <a key={id} href={src.url} target="_blank" rel="noreferrer" className="source-link">
-                            Source : {src.title}
-                          </a>
-                        ) : null;
-                      })}
+                      <SourceLinks ids={f.source_ids} sources={result.sources} />
                     </li>
                   ))}
                 </ul>
@@ -49,5 +42,25 @@ export default function SwotGrid({ result }: { result: SwotResult }) {
         })}
       </div>
     </div>
+  );
+}
+
+/** Première source visible, les autres à déplier. */
+function SourceLinks({ ids, sources }: { ids: string[]; sources: SwotResult["sources"] }) {
+  const links = ids.filter((id) => sources[id]).map((id) => (
+    <a key={id} href={sources[id].url} target="_blank" rel="noreferrer" className="source-link">
+      {sources[id].title}
+    </a>
+  ));
+  return (
+    <>
+      {links[0]}
+      {links.length > 1 && (
+        <details>
+          <summary className="muted" style={{ cursor: "pointer" }}>{links.length - 1} autre(s) exemple(s)</summary>
+          {links.slice(1)}
+        </details>
+      )}
+    </>
   );
 }
