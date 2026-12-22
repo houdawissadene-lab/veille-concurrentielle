@@ -18,7 +18,7 @@ import { API_DOWN_MESSAGE, useFilteredDocs, useVeille } from "@/lib/veille-conte
 const MAX_WEEKS = 13;
 const DOCS_PAGE = 20;
 
-/** Texte du document sans son titre ; vide si la source ne donne que le titre (Google News). */
+/** Texte du document sans son titre ; vide si la source ne donne que le titre (GDELT, Google News). */
 function docText(d: DocItem): string {
   const letters = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
   const text = d.content.startsWith(d.title) ? d.content.slice(d.title.length).replace(/^[\s.]+/, "") : d.content;

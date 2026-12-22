@@ -11,9 +11,13 @@ import { useVeille } from "@/lib/veille-context";
 
 export default function CollecterPage() {
   const { theme, snapshot, runHistory, isCollecting, collect, lastCollect, sourcesInfo, lockOf } = useVeille();
-  const sources: { name: string; url: string; type: string; read?: number; documents?: number }[] =
+  const sources: { name: string; url: string; type: string; read?: number; documents?: number; error?: string }[] =
     lastCollect?.sources ?? sourcesInfo?.sources ?? [];
-  const emptySources = lastCollect?.sources.filter((s) => s.read === 0).length ?? 0;
+  const emptySources = lastCollect?.sources.filter((s) => s.read === 0 && !s.error).length ?? 0;
+
+  const gdeltError = lastCollect?.sources.find((s) => s.type === "gdelt" && s.error)?.error;
+  const gdeltUsed = lastCollect?.sources.some((s) => s.type === "gdelt") ?? false;
+  const googleUsed = lastCollect?.sources.some((s) => s.name.startsWith("Google News")) ?? false;
 
   return (
     <>
@@ -42,7 +46,7 @@ export default function CollecterPage() {
 
         {snapshot.hidden_count > 0 && (
           <Notice>
-            {snapshot.hidden_count} document(s) déjà collectés ne citent ni vos mots-clés ni vos concurrents actuels : ils
+            {snapshot.hidden_count} document(s) déjà collectés ne citent ni vos mots-clés ni vos concurrents actuels, ou ont été trouvés deux fois : ils
             sont conservés, mais pas affichés ni analysés.
           </Notice>
         )}
@@ -55,6 +59,13 @@ export default function CollecterPage() {
         {lastCollect && lastCollect.ignored_settings.length > 0 && (
           <Notice>
             Réglages ignorés lors de cette collecte : {lastCollect.ignored_settings.join(", ")}.
+          </Notice>
+        )}
+
+        {gdeltUsed && googleUsed && (
+          <Notice>
+            {gdeltError ?? "GDELT a renvoyé trop peu d'articles pour une analyse"} : Google News a pris le relais pour cette
+            collecte. Vous pouvez relancer une collecte plus tard pour réessayer GDELT.
           </Notice>
         )}
 
@@ -85,7 +96,7 @@ export default function CollecterPage() {
                   <td>{s.name}</td>
                   <td>{s.type}</td>
                   <td style={{ wordBreak: "break-all", fontSize: 12 }}>{s.url}</td>
-                  {"documents" in s && <td>{s.read === s.documents ? s.documents : `${s.documents} sur ${s.read}`}</td>}
+                  {"documents" in s && <td>{s.error ? "Pas de réponse" : s.read === s.documents ? s.documents : `${s.documents} sur ${s.read}`}</td>}
                 </tr>
               ))}
             </tbody>
@@ -95,7 +106,13 @@ export default function CollecterPage() {
         )}
         {lastCollect?.sources.some((s) => s.type === "media") && (
           <span className="muted">
-            Les flux de médias parlent de tout : seuls les articles qui citent vos mots-clés ou vos concurrents sont gardés.
+            GDELT et les flux de médias : seuls les articles dont le titre ou le résumé cite vos mots-clés ou vos
+            concurrents sont gardés.
+          </span>
+        )}
+        {gdeltUsed && (
+          <span className="muted">
+            Recherche d&apos;articles : <a href="https://www.gdeltproject.org/" target="_blank" rel="noreferrer">The GDELT Project</a>.
           </span>
         )}
         {emptySources > 0 && (

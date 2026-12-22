@@ -4,6 +4,7 @@ La couche Présentation ne calcule aucune analyse : elle lit le stockage
 (Membre 1) et passe les données à la couche Intelligence (Membre 4).
 """
 import logging
+import re
 from contextlib import contextmanager
 from datetime import date
 from typing import Any
@@ -72,7 +73,20 @@ def apply_settings(bundles: list[dict[str, Any]], project: dict[str, Any]) -> li
             main = cited[0] if cited else None
             kept.append({**bundle, "competitor": main, "document_record": {
                 **doc, "keywords_found": cited_keywords, "competitor": main, "competitors": cited}})
-    return kept
+    return _without_repeats(kept)
+
+
+def _without_repeats(bundles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Retire les articles de GDELT déjà trouvés par Google News, dont l'adresse est différente."""
+    def headline(bundle):
+        title = bundle["document_record"]["title"].rpartition(" - ")[0]
+        return re.sub(r"\W+", " ", title.lower()).strip()
+
+    def is_from(bundle, name):
+        return bundle["document_record"]["source_name"].startswith(name)
+
+    known = {headline(b) for b in bundles if is_from(b, "Google News")}
+    return [b for b in bundles if not (is_from(b, "GDELT") and headline(b) in known)]
 
 
 def projects_with_counts() -> list[dict[str, Any]]:
@@ -84,7 +98,7 @@ def projects_with_counts() -> list[dict[str, Any]]:
 def snapshot(storage: Storage | None = None, project_id: str = DEFAULT_ID) -> dict[str, Any]:
     """Compteurs de collecte et documents à afficher, pour l'écran Collecter.
 
-    raw_count = clean_count (affichés) + hidden_count (hors des réglages actuels) + rejected_count (doublons).
+    raw_count = clean_count (affichés) + hidden_count (hors des réglages actuels ou déjà vus) + rejected_count (doublons).
     """
     with open_storage(storage) as s:
         raw_docs, stored_docs = load_documents(s, project_id)

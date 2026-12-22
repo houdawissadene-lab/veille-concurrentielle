@@ -3,6 +3,7 @@ from urllib.parse import urlparse
 
 import feedparser
 from src.acquisition.crawler import is_allowed_by_robots
+from src.acquisition.gdelt import fetch_gdelt
 from src.acquisition.scraper import scrape
 from src.acquisition.social import fetch_mastodon
 from src.common.models import RawDocument, Source
@@ -13,6 +14,12 @@ logger = logging.getLogger(__name__)
 ROBOTS_EXCEPTIONS = ("news.google.com",)
 
 def collect(source: Source) -> list[RawDocument]:
+    """Documents d'une source ; liste vide si elle est illisible.
+
+    GDELT signale ses pannes avec SourceUnavailable, pour que la collecte prenne le relais.
+    """
+    if source.type == "gdelt":
+        return fetch_gdelt(source.url, source.name)
     if source.type == "html":
         if not is_allowed_by_robots(source.url):
             logger.warning(f"Page interdite par robots.txt : {source.url}")

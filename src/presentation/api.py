@@ -16,7 +16,7 @@ from fastapi.responses import Response
 from src.pipeline import run
 from src.sources.registry import load_sources
 from src.sources.selection import (SOCIAL_PLATFORMS, SOURCE_TYPES, UNAVAILABLE_PLATFORMS,
-                                   is_web_url, select_sources)
+                                   is_gdelt_term, is_web_url, select_sources)
 from src.presentation import projects, services
 from src.presentation.alerts import LEVELS, AlertRules, alerts_to_dicts, evaluate_alerts
 from src.presentation.projects import DEFAULT_ID, ProjectBody, ProjectSettings
@@ -117,6 +117,9 @@ def get_sources():
 def _ignored_settings(req: "CollectRequest") -> list[str]:
     """Réglages saisis que la collecte ne peut pas prendre en compte."""
     ignored = []
+    short = [t for t in req.keywords + req.competitors if not is_gdelt_term(t)]
+    if "rss" in req.source_types and short:
+        ignored.append(f"{', '.join(short)} dans GDELT (mot de moins de 3 lettres)")
     if "social_api" in req.source_types:
         platforms = [p for p in req.social_platforms if p not in SOCIAL_PLATFORMS]
         if platforms:

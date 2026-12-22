@@ -25,9 +25,9 @@ export default function ConfigurerPage() {
       <h1>Configurer — {v.project}</h1>
       <span className="muted">Ces réglages sont propres à ce projet et enregistrés automatiquement.</span>
       <Notice>
-        Avec « rss » coché, une collecte cherche vos mots-clés et vos concurrents dans Google News et dans les flux de
-        médias du projet (data/medias.json), en plus des sources déclarées. L&apos;objectif et le thème sont seulement
-        affichés.
+        Avec « rss » coché, une collecte cherche vos mots-clés et vos concurrents dans GDELT et dans les flux de médias du
+        projet (data/medias.json), en plus des sources déclarées. Google News prend le relais si GDELT ne répond pas ou
+        trouve trop peu d&apos;articles. L&apos;objectif et le thème sont seulement affichés.
       </Notice>
       <label className="field">
         Objectif

@@ -268,6 +268,8 @@ def build_pdf(project: str, dashboard: dict[str, Any], alerts: list[dict[str, An
             for line in insights["summary"]:
                 pdf.para(f"- {line}", 10)
 
+        pdf.para("Articles cherchés avec le projet GDELT (https://www.gdeltproject.org/), Google News et des flux de médias.", 8, "I")
+
         pdf.h2("Alertes de la période")
         if alerts:
             pdf.table(["Niveau", "Mot-clé", "Semaine", "Détail"],

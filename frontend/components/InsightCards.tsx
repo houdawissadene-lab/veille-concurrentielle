@@ -15,8 +15,8 @@ export function SummaryCard({ insights }: { insights: Insights }) {
         ))}
       </ul>
       <span className="muted">
-        Résumé calculé automatiquement. Les thèmes et le ton viennent des mots des titres, car Google News ne donne pas le
-        texte complet des articles : à vérifier avant toute décision.
+        Résumé calculé automatiquement. Les thèmes et le ton viennent des mots des titres, car GDELT et Google News ne donnent
+        pas le texte complet des articles : à vérifier avant toute décision.
       </span>
     </Card>
   );
@@ -66,8 +66,8 @@ export function ShareCard({ insights, weeks }: { insights: Insights; weeks: stri
         </table>
       </div>
       <span className="muted">
-        Un article qui cite plusieurs concurrents compte pour chacun. Google News renvoie au plus 100 articles par
-        recherche : la part de mentions donne un ordre de grandeur, pas une mesure du marché.
+        Un article qui cite plusieurs concurrents compte pour chacun. Chaque recherche renvoie un nombre
+        limité d&apos;articles : la part de mentions donne un ordre de grandeur, pas une mesure du marché.
       </span>
     </Card>
   );

@@ -1,7 +1,7 @@
 """Analyse détaillée : résumé, part de mentions, thèmes, ton, articles à lire et SWOT.
 
 Tout repose sur des règles simples (listes de mots français et anglais), sans service
-payant. Google News ne donne que les titres : un article sans mot connu reste sans thème
+payant. Google News et GDELT ne donnent que les titres : un article sans mot connu reste sans thème
 et sans ton, et chaque résultat est à relire avant une décision.
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ RECENT_DAYS = 14
 THEMES = {
     "Prix et promotions": (
         r"prix\b|promo|soldes?\b|black friday|remise|reduction|destockage|tarif|gratuit|moitie prix"
-        r"|bons? plans?|pric(?:e|es|ing)\b|discount|deals?\b|[-–] ?\d+ ?(?:%|€)|\d+(?:[.,]\d+)? ?(?:€|euros?\b)"),
+        r"|bons? plans?|pric(?:e|es|ing)\b|discount|(?:best|black friday|sneaker) deals?\b|[-–] ?\d+ ?(?:%|€)|\d+(?:[.,]\d+)? ?(?:€|euros?\b)"),
     "Nouveautés et lancements": (
         r"lance(?:nt|r|ment|ments)?\b|relance|nouve(?:au|aux|l|lle|lles|aute|autes)\b|devoil|deploie|sort(?:ie|ent)?\b|decouvrez|disponible|present(?:e|ation)\b"
         r"|inedit|premieres? images?|introducing|launch|unveil|preview\b|first look|new\b|releases?\b"),
@@ -118,11 +118,12 @@ def _articles(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         doc = row.get("document_record") or {}
         title = str(doc.get("title") or "")
         source = str(row.get("source_name") or doc.get("source_name") or "")
-        # Google News écrit « Titre - Média ».
-        headline, _, publisher = title.rpartition(" - ") if source.startswith("Google News") else (title, "", source)
+        # Ces recherches écrivent « Titre - Média ».
+        searched = source.startswith(("Google News", "GDELT"))
+        headline, _, publisher = title.rpartition(" - ") if searched else (title, "", source)
         headline = headline or title
         body = str(doc.get("clean_text") or "").removeprefix(title)
-        if publisher and source.startswith("Google News"):
+        if publisher and searched:
             body = body.replace(publisher, "")
         text = _plain(f"{headline}. {body[:MAX_CHARS]}")
         if re.search(r"resol|resou", text):
@@ -181,8 +182,8 @@ def _highlights(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
     recent = max(dated) - timedelta(days=RECENT_DAYS) if dated else None
     stories: list[dict[str, Any]] = []
     for article in sorted(articles, key=lambda a: a["published"].timestamp() if a["published"] else 0, reverse=True):
-        if article["publisher"].startswith("http"):
-            continue  # site sans nom de média : souvent du contenu douteux
+        if article["publisher"].startswith(("http", "Mastodon")):
+            continue  # site sans nom de média ou message d'un réseau social : souvent des annonces
         words = {w for w in re.findall(r"\w{4,}", _plain(article["title"]))}
         for story in stories:
             if _same_story(words, story["words"]):

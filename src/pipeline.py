@@ -3,7 +3,7 @@
 import argparse
 import json
 import tempfile
-from collections import Counter
+from collections import Counter, deque
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -85,6 +85,10 @@ def run_pipeline(input_path: Path, dry_run: bool = False,
     return bundles
 
 
+# En dessous, la réponse de GDELT est trop pauvre pour une analyse : on ajoute Google News.
+GDELT_MIN_ARTICLES = 20
+
+
 def _parse_date(text: str) -> str | None:
     """Date RSS (RFC 822) ou ISO -> ISO avec fuseau ; None si absente ou illisible."""
     for parse in (parsedate_to_datetime, datetime.fromisoformat):
@@ -103,22 +107,38 @@ def run(keywords: list[str], sources: list[Source] | None = None,
     sources : sources à interroger (par défaut, celles de sources.json).
     competitors : noms à repérer dans les textes.
     watch_id : projet auquel rattacher les documents.
-    Les flux de médias (type "media") parlent de tout : on n'en garde que les
-    articles qui citent un mot-clé ou un concurrent.
+    Les flux de médias parlent de tout et GDELT cherche dans le texte entier : on n'en
+    garde que les articles dont le titre ou le texte reçu cite un mot-clé ou un concurrent.
+    Si GDELT ne répond pas ou renvoie trop peu d'articles, Google News prend le relais.
     Renvoie, pour chaque source, le nombre de documents lus, gardés, puis enregistrés (sans les doublons).
     """
     from src.acquisition.collector import collect
+    from src.acquisition.gdelt import SourceUnavailable
     from src.sources.registry import load_sources
+    from src.sources.selection import news_sources
 
     items, summary = [], []
-    for source in load_sources() if sources is None else sources:
-        docs = collect(source)
+    queue = deque(load_sources() if sources is None else sources)
+    gdelt_down, gdelt_kept = "", 0
+    while queue:
+        source = queue.popleft()
+        docs, error = [], ""
+        try:
+            if source.type == "gdelt" and gdelt_down:
+                raise SourceUnavailable(gdelt_down)  # inutile d'attendre une seconde fois
+            docs = collect(source)
+        except SourceUnavailable as exc:
+            error = gdelt_down = str(exc)
         read = len(docs)
-        if source.type == "media":
+        if source.type in ("media", "gdelt"):
             terms = keywords + (competitors or [])
             docs = [d for d in docs if find_keywords(clean_text(f"{d.title} {d.content}"), terms)]
         summary.append({"name": source.name, "type": source.type, "url": source.url,
-                        "read": read, "documents": len(docs)})
+                        "read": read, "documents": len(docs), "error": error})
+        if source.type == "gdelt":
+            gdelt_kept += len(docs)
+            if not any(s.type == "gdelt" for s in queue) and (gdelt_down or gdelt_kept < GDELT_MIN_ARTICLES):
+                queue.extendleft(reversed(news_sources(keywords, competitors or [])))
         items += [
             {"watch_id": watch_id, "keywords": keywords,
              "source": {"name": doc.source, "type": source.type, "url": doc.url,
