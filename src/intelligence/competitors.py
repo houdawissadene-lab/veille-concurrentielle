@@ -144,4 +144,8 @@ def llm_swot_from_bundles(
                 id=str(record_id), url=str(url), title=str(doc.get("title") or ""),
                 content=str(body), competitor=competitor,
             ))
+    # Le modèle 1B fonctionne mieux avec un contexte réduit. On conserve
+    # les trois premiers et trois derniers articles (sans doublons).
+    if len(documents) > 6:
+        documents = documents[:3] + documents[-3:]
     return generate_competitor_swot(competitor, documents, llm=llm)

@@ -84,3 +84,15 @@ def test_bundles_non_mutes():
     competitor_profiles([doc])
     rule_based_swot("Acme", [doc])
     assert json.dumps(doc, sort_keys=True) == before
+
+
+def test_llm_limits_documents_for_small_local_model():
+    docs = [bundle(f"a{i}", "Acme", "Innovation", content=f"Fait {i}.") for i in range(10)]
+    seen = {}
+    def fake_llm(prompt):
+        seen["prompt"] = prompt
+        return json.dumps({"strengths": [], "weaknesses": [],
+                           "opportunities": [], "threats": []})
+    result = llm_swot_from_bundles("Acme", docs, llm=fake_llm)
+    assert len(result["sources"]) == 6
+    assert set(result["sources"]) == {"a0", "a1", "a2", "a7", "a8", "a9"}

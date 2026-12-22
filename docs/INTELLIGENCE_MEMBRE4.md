@@ -46,7 +46,7 @@ python -m pytest
 Installer Ollama : https://ollama.com/. Puis :
 
 ```powershell
-ollama pull llama3.2
+ollama pull llama3.2:1b
 ```
 
 Le serveur doit écouter sur `http://127.0.0.1:11434`.
@@ -112,7 +112,7 @@ Intelligence au format JSON. Ne pas présenter ces données comme des informatio
 réelles sur des concurrents.
 
 Pour une démonstration facultative du véritable LLM local, démarrer Ollama,
-télécharger `llama3.2`, puis exécuter :
+télécharger `llama3.2:1b`, puis exécuter :
 
 ```powershell
 python -m src.intelligence.demo --llm
@@ -160,3 +160,41 @@ aucun fait réel.
 Après une modification publiée sur GitHub, sur le PC Windows : arrêter
 Streamlit avec Ctrl+C dans le terminal, lancer `git pull`, puis relancer
 `python -m streamlit run src/intelligence/demo_app.py`.
+
+## Modèle local utilisé sur le PC de démonstration
+
+Le modèle **`llama3.2:1b`** (environ 1,3 Go sur disque) a été téléchargé
+et son exécution dans le terminal Ollama a été confirmée. La fonction
+`ollama_generate` utilise ce modèle par défaut pour le bouton de SWOT.
+
+Après installation du modèle, ouvrir le tableau de bord :
+
+```powershell
+python -m streamlit run src/intelligence/demo_app.py
+```
+
+Choisir un concurrent et cliquer **« Générer la SWOT avec le LLM »**.
+Si le petit modèle ne renvoie pas les quatre catégories attendues, le programme
+signale une erreur : cela ne signifie pas que les tests unitaires ont échoué.
+La génération réelle de SWOT doit être testée et vérifiée humainement.
+
+## Présentation des résultats LLM (mode prudent)
+
+Le modèle local propose une catégorie SWOT et cite des identifiants de documents.
+L'interface présente **en priorité le texte exact** du document cité, plutôt
+que de reprendre l'interprétation libre, potentiellement inventée, du LLM.
+La proposition originale reste consultable dans un panneau replié, explicitement
+marqué « non vérifiée ». Un identifiant de source valide ne prouve pas que
+l'interprétation ou la catégorie SWOT soit correcte. Pour la soutenance, bien
+préciser que les articles et entreprises de la démonstration sont fictifs.
+
+## Contrôle complémentaire des catégories SWOT
+
+Un petit LLM peut placer « innovation » dans *Faiblesses* ou une hausse de prix
+sous *Forces*. La démo applique désormais un **filtre conservateur par termes
+explicites** à chaque extrait, élimine les références sans correspondance
+à la catégorie et déduplique par couple (catégorie, document). Les textes
+originaux sont prioritaires ; l'interprétation libre reste masquée.
+
+**Attention :** ce filtre n'est pas une validation sémantique et peut écarter
+ou accepter des cas ambigus. Il ne remplace pas une revue humaine.

@@ -74,3 +74,44 @@ def test_prompt_protege_contre_les_instructions_d_articles():
 def test_categorie_supplementaire_rejetee():
     with pytest.raises(SWOTError):
         validate_swot(response(extra=[]), [DOC])
+
+
+def test_modele_local_par_defaut_est_le_modele_installe():
+    from inspect import signature
+    from src.intelligence.llm_swot import ollama_generate
+
+    assert signature(ollama_generate).parameters["model"].default == "llama3.2:1b"
+
+
+
+def test_example_uses_real_source_id_not_fake_doc_id():
+    prompt = build_prompt("Acme", [
+        EvidenceDocument("demo-001", "https://example.org/a", "Article", "Une amélioration", "Acme")
+    ])
+    assert '"demo-001"' in prompt
+    assert '"doc-1"' not in prompt
+
+
+def test_model_with_invented_source_does_not_block_other_supported_findings():
+    result = generate_competitor_swot("Acme", [DOC], llm=lambda _: response(
+        strengths=[
+            {"statement": "Fait appuyé", "source_ids": ["doc-1"]},
+            {"statement": "Fait non vérifiable", "source_ids": ["hallucinated"]},
+        ]
+    ))
+    assert len(result["swot"]["strengths"]) == 1
+    assert result["swot"]["strengths"][0]["source_ids"] == ["doc-1"]
+    assert result["dropped_unsupported_findings"] == 1
+
+
+def test_model_only_hallucinated_sources_yields_empty_swot_not_fabricated_sources():
+    result = generate_competitor_swot("Acme", [DOC], llm=lambda _: response(
+        threats=[{"statement": "Risques inventés", "source_ids": ["source-999"]}]
+    ))
+    assert all(not values for values in result["swot"].values())
+    assert result["dropped_unsupported_findings"] == 1
+
+
+def test_unrecoverable_json_is_still_rejected():
+    with pytest.raises(SWOTError):
+        generate_competitor_swot("Acme", [DOC], llm=lambda _: "NOT JSON")
