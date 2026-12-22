@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS historical_snapshots (
     snapshot_id SERIAL PRIMARY KEY, record_id TEXT NOT NULL, watch_id TEXT NOT NULL,
     content_hash TEXT NOT NULL, primary_topic TEXT NOT NULL,
     price DOUBLE PRECISION, currency TEXT, snapshot_at TIMESTAMPTZ NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_snapshots_record ON historical_snapshots (record_id);
+-- An early trial version had this index, which refuses a new price for the same text.
+DROP INDEX IF EXISTS uq_snapshot_watch_record_hash;
 """
 
 RECORD_FIELDS = ("record_id", "watch_id", "content_hash", "source_name", "source_type",
@@ -38,10 +41,14 @@ RECORD_FIELDS = ("record_id", "watch_id", "content_hash", "source_name", "source
                  "published_at", "recorded_at", "processed_at")
 SNAPSHOT_FIELDS = ("record_id", "watch_id", "content_hash", "primary_topic",
                    "price", "currency", "snapshot_at")
+# A new history line is written only when one of these has changed.
+HISTORY_VALUES = ("primary_topic", "price", "currency")
 
 
 # Several API requests may update the local project file at the same time.
 _projects_lock = threading.Lock()
+# Windows refuses to replace a file that another request is reading.
+_file_lock = threading.Lock()
 
 
 def short_hash(text):
@@ -65,31 +72,40 @@ class Storage:
     # =============== connections ===============
 
     def _connect(self):
-        try:
-            if os.getenv("MONGO_URI"):
-                from pymongo import MongoClient
-
-                self.mongo = MongoClient(os.getenv("MONGO_URI"), serverSelectionTimeoutMS=2000)
-                self.mongo.admin.command("ping")
-                self.db = self.mongo[os.getenv("MONGO_DB", "veille_ci")]
-        except Exception as exc:
-            self.db = None
-            print(f"[STORAGE WARNING] MongoDB unavailable ({exc})")
-        try:
-            if os.getenv("POSTGRES_DSN"):
-                import psycopg
-
-                self.pg = psycopg.connect(os.getenv("POSTGRES_DSN"), connect_timeout=2)
-                self.pg.execute(SCHEMA)
-                self.pg.commit()
-        except Exception as exc:
-            self.pg = None
-            print(f"[STORAGE WARNING] PostgreSQL unavailable ({exc})")
-        if os.getenv("MONGO_URI"):
+        """MongoDB and PostgreSQL work together: if one is missing, everything stays local."""
+        mongo_uri, postgres_dsn = os.getenv("MONGO_URI"), os.getenv("POSTGRES_DSN")
+        if mongo_uri or postgres_dsn:
+            if not (mongo_uri and postgres_dsn):
+                print("[STORAGE WARNING] Set both MONGO_URI and POSTGRES_DSN; using the local file")
+                return
+            try:
+                self._connect_databases(mongo_uri, postgres_dsn)
+            except Exception as exc:
+                self._close_databases()
+                print(f"[STORAGE WARNING] MongoDB or PostgreSQL unavailable; using the local file ({exc})")
+                return
+        if mongo_uri or os.getenv("S3_URL"):
             try:
                 self.s3 = self._connect_data_lake()
             except Exception as exc:
                 print(f"[STORAGE WARNING] Data lake unavailable ({exc})")
+
+    def _connect_databases(self, mongo_uri, postgres_dsn):
+        import psycopg
+        from pymongo import MongoClient
+
+        self.mongo = MongoClient(mongo_uri, serverSelectionTimeoutMS=2000)
+        self.mongo.admin.command("ping")
+        self.pg = psycopg.connect(postgres_dsn, connect_timeout=2)
+        self.pg.execute(SCHEMA)
+        self.pg.commit()
+        self.db = self.mongo[os.getenv("MONGO_DB", "veille_ci")]
+
+    def _close_databases(self):
+        for connection in (self.mongo, self.pg):
+            if connection is not None:
+                connection.close()
+        self.mongo = self.db = self.pg = None
 
     def _connect_data_lake(self):
         import boto3
@@ -111,7 +127,8 @@ class Storage:
         if self._local is None:
             self._local = {"raw": {}, "documents": {}, "records": {}, "history": []}
             if self.path.exists():
-                self._local.update(json.loads(self.path.read_text(encoding="utf-8")))
+                with _file_lock:
+                    self._local.update(json.loads(self.path.read_text(encoding="utf-8")))
         return self._local
 
     def _write(self, data):
@@ -184,12 +201,15 @@ class Storage:
                     "content_hash": bundle.content_hash}
         record = {f: row[f] for f in RECORD_FIELDS}
         snapshot = {f: row[f] for f in SNAPSHOT_FIELDS}
+        values = tuple(snapshot[f] for f in HISTORY_VALUES)
 
         if self.db is None or self.pg is None:
             local = self._read()
             local["documents"][bundle.record_id] = document
             local["records"][bundle.record_id] = record
-            local["history"].append(snapshot)
+            last = next((h for h in reversed(local["history"]) if h["record_id"] == bundle.record_id), None)
+            if last is None or tuple(last[f] for f in HISTORY_VALUES) != values:
+                local["history"].append(snapshot)
             self._write(local)
             return
 
@@ -199,7 +219,11 @@ class Storage:
         with self.pg.cursor() as cur:
             cur.execute(insert_sql("structured_records", RECORD_FIELDS)
                         + f" ON CONFLICT (record_id) DO UPDATE SET {updates}", record)
-            cur.execute(insert_sql("historical_snapshots", SNAPSHOT_FIELDS), snapshot)
+            last = cur.execute(f"SELECT {', '.join(HISTORY_VALUES)} FROM historical_snapshots"
+                               " WHERE record_id = %s ORDER BY snapshot_id DESC LIMIT 1",
+                               (bundle.record_id,)).fetchone()
+            if last != values:
+                cur.execute(insert_sql("historical_snapshots", SNAPSHOT_FIELDS), snapshot)
         self.pg.commit()
 
     def _latest_documents(self, watch_id) -> list[dict]:
@@ -286,9 +310,10 @@ class Storage:
     def close(self):
         if self._local_changed:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self._local, ensure_ascii=False), encoding="utf-8")
+            # Written next to the file, then swapped: an interruption cannot leave half a file.
+            temporary = self.path.with_name(self.path.name + ".tmp")
+            with _file_lock:
+                temporary.write_text(json.dumps(self._local, ensure_ascii=False), encoding="utf-8")
+                temporary.replace(self.path)
             self._local_changed = False
-        if self.mongo is not None:
-            self.mongo.close()
-        if self.pg is not None:
-            self.pg.close()
+        self._close_databases()
