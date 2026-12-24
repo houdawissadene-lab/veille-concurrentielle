@@ -95,3 +95,15 @@ def test_document_compte_pour_chaque_concurrent_mais_prix_au_principal():
     prices = {p["competitor"]: p["price_stats_by_currency"] for p in report["competitors"]}
     assert prices["Acme"]["EUR"]["count"] == 1 and prices["Beta"] == {}
     assert rule_based_swot("Beta", [doc])["swot"]["opportunities"]
+
+
+def test_llm_limits_documents_for_small_local_model():
+    docs = [bundle(f"a{i}", "Acme", "Innovation", content=f"Fait {i}.") for i in range(10)]
+    seen = {}
+    def fake_llm(prompt):
+        seen["prompt"] = prompt
+        return json.dumps({"strengths": [], "weaknesses": [],
+                           "opportunities": [], "threats": []})
+    result = llm_swot_from_bundles("Acme", docs, llm=fake_llm)
+    assert len(result["sources"]) == 6
+    assert set(result["sources"]) == {"a0", "a1", "a2", "a7", "a8", "a9"}
