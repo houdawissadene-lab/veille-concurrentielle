@@ -1,7 +1,7 @@
 """Data storage: ONE class used by both the pipeline and the web app.
 
 raw data        -> data lake (SeaweedFS, S3 API)
-processed data  -> MongoDB (documents) and PostgreSQL (records, history)
+processed data  -> MongoDB only: collections documents, records and history
 A local JSON file is used when a service is not available.
 """
 import hashlib
@@ -36,6 +36,7 @@ CREATE INDEX IF NOT EXISTS idx_snapshots_record ON historical_snapshots (record_
 DROP INDEX IF EXISTS uq_snapshot_watch_record_hash;
 """
 
+
 RECORD_FIELDS = ("record_id", "watch_id", "content_hash", "source_name", "source_type",
                  "source_url", "competitor", "primary_topic", "topics", "price", "currency",
                  "published_at", "recorded_at", "processed_at")
@@ -55,23 +56,20 @@ def short_hash(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-def insert_sql(table, fields):
-    values = ", ".join(f"%({f})s" for f in fields)
-    return f"INSERT INTO {table} ({', '.join(fields)}) VALUES ({values})"
-
-
 class Storage:
     def __init__(self, path=None, dry_run=False):
         self.path = Path(path or ROOT / "data" / "local" / "veille.json")
         self.mongo = self.db = self.pg = self.s3 = None
         self._local = None  # local file content, written back by close()
         self._local_changed = False
+        self.mongo = self.db = self.s3 = None
         if path is None and not dry_run:
             self._connect()
 
     # =============== connections ===============
 
     def _connect(self):
+
         """MongoDB and PostgreSQL work together: if one is missing, everything stays local."""
         mongo_uri, postgres_dsn = os.getenv("MONGO_URI"), os.getenv("POSTGRES_DSN")
         if mongo_uri or postgres_dsn:
@@ -85,6 +83,22 @@ class Storage:
                 print(f"[STORAGE WARNING] MongoDB or PostgreSQL unavailable; using the local file ({exc})")
                 return
         if mongo_uri or os.getenv("S3_URL"):
+
+        try:
+            if os.getenv("MONGO_URI"):
+                from pymongo import MongoClient
+
+                self.mongo = MongoClient(os.getenv("MONGO_URI"), serverSelectionTimeoutMS=2000)
+                self.mongo.admin.command("ping")
+                self.db = self.mongo[os.getenv("MONGO_DB", "veille_ci")]
+                self.db["documents"].create_index("watch_id")
+                self.db["records"].create_index("watch_id")
+                self.db["history"].create_index("record_id")
+        except Exception as exc:
+            self.db = None
+            print(f"[STORAGE WARNING] MongoDB unavailable ({exc})")
+        if os.getenv("MONGO_URI"):
+
             try:
                 self.s3 = self._connect_data_lake()
             except Exception as exc:
@@ -203,7 +217,7 @@ class Storage:
         snapshot = {f: row[f] for f in SNAPSHOT_FIELDS}
         values = tuple(snapshot[f] for f in HISTORY_VALUES)
 
-        if self.db is None or self.pg is None:
+        if self.db is None:
             local = self._read()
             local["documents"][bundle.record_id] = document
             local["records"][bundle.record_id] = record
@@ -214,6 +228,7 @@ class Storage:
             return
 
         self.db["documents"].replace_one({"_id": document["_id"]}, document, upsert=True)
+
         record["topics"] = json.dumps(record["topics"], ensure_ascii=False)
         updates = ", ".join(f"{f} = EXCLUDED.{f}" for f in RECORD_FIELDS[1:])
         with self.pg.cursor() as cur:
@@ -226,6 +241,11 @@ class Storage:
                 cur.execute(insert_sql("historical_snapshots", SNAPSHOT_FIELDS), snapshot)
         self.pg.commit()
 
+        self.db["records"].replace_one(
+            {"_id": bundle.record_id}, {"_id": bundle.record_id, **record}, upsert=True)
+        self.db["history"].insert_one(snapshot)
+
+
     def _latest_documents(self, watch_id) -> list[dict]:
         """Latest version of each document collected for one project."""
         if self.db is None:
@@ -236,6 +256,7 @@ class Storage:
         for d in sorted(rows, key=lambda r: r["processed_at"]):
             latest[d["source_url"] or d["_id"]] = d
         return list(latest.values())
+
 
     def load_clean(self, watch_id="web_ui") -> list[CleanDocument]:
         """Documents shown by the web app."""
@@ -317,3 +338,8 @@ class Storage:
                 temporary.replace(self.path)
             self._local_changed = False
         self._close_databases()
+
+    def close(self):
+        if self.mongo is not None:
+            self.mongo.close()
+

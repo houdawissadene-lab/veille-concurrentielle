@@ -1,16 +1,4 @@
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: ci_postgres
-    environment:
-      POSTGRES_USER: ci_user
-      POSTGRES_PASSWORD: ci_password
-      POSTGRES_DB: ci_platform
-    ports:
-      - "5433:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-
   mongo:
     image: mongo:7
     container_name: ci_mongo
@@ -32,7 +20,24 @@ services:
     volumes:
       - datalake:/data
 
+  airflow:
+    build: .
+    container_name: ci_airflow
+    command: standalone
+    depends_on:
+      - mongo
+      - datalake
+    environment:
+      MONGO_URI: mongodb://ci_admin:ci_password@mongo:27017/?authSource=admin
+      MONGO_DB: ci_platform
+      S3_URL: http://datalake:8333
+      PYTHONPATH: /opt/veille
+    ports:
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - .:/opt/veille
+      - ./dags:/opt/airflow/dags
+
 volumes:
-  pgdata:
   mongodata:
   datalake:

@@ -3,6 +3,7 @@ streamlit
 pytest
 requests
 beautifulsoup4
+lxml
 pydantic
 python-dotenv
 pymongo
@@ -16,3 +17,10 @@ fastapi
 uvicorn
 httpx
 fpdf2
+python-docx
+openpyxl
+
+pymupdf
+pytesseract
+pillow
+

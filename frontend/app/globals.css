@@ -55,7 +55,6 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
   outline-offset: 2px;
 }
 
-/* ── Éléments communs (components/) ─────────────────────────────── */
 .page {
   max-width: 1200px;
   width: 100%;
@@ -157,7 +156,6 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
   font-size: 12px;
 }
 
-/* ── Tableau de bord ───────────────────────────────────────────── */
 .notice {
   display: flex;
   align-items: center;
