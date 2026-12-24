@@ -73,15 +73,48 @@ Ouvrez ensuite http://localhost:3000 dans votre navigateur. Pour arrêter, appuy
 2. **Configurer** : choisissez vos mots-clés et vos concurrents, et laissez « rss » coché.
 3. **Collecter** : lancez une collecte. Elle dure en général d'une à trois minutes.
 4. **Analyser** : lisez le résumé, les tendances, les thèmes et le SWOT. Le bouton « Démo (fictive) » montre des données d'exemple inventées.
-5. **Rapporter** : téléchargez le rapport.
+5. **Rapporter** : lisez ou téléchargez le rapport de veille en 10 parties. Chaque numéro entre crochets renvoie à sa source.
+
+L'application marche pour n'importe quel marché. Pour un nouveau marché :
+
+1. Créez un projet avec ses mots-clés et ses concurrents.
+2. Dans **Configurer**, cliquez sur **Préparer les domaines**, puis choisissez l'édition de Google News et le nom du pays.
+3. Dans **Rapport de ce marché**, en bas de la même page, indiquez les caractéristiques à comparer (poids, durée, taille…). C'est optionnel.
+4. Saisissez vos faits et vos notes. Tant qu'une donnée manque, le rapport écrit « Donnée manquante ».
+
+Les véhicules électriques au Maroc sont un exemple déjà rempli : utilisez **Projets > Partir d'un modèle** : les recherches par domaine (français, anglais, arabe) et 75 premiers faits sourcés et une première analyse des segments sont déjà prêts. Une collecte prend alors environ deux minutes.
+
+- **Agents IA** (optionnel) : voir la partie 6.
+- **Journal** : dans **Collecter**, ouvrez une collecte pour voir ses recherches exactes, les relancer et voir ce qui a changé.
+- **Faits sourcés** : les chiffres (ventes, prix, autonomie, bornes) se saisissent ou s'importent en CSV. Relisez chaque fait avec sa source avant de cocher « Relu ». Pour connaître les colonnes attendues, exportez d'abord le CSV.
+- **Opportunités** : notez chaque segment de 1 à 5, changez les poids, les scénarios, les recommandations et les risques. Le classement et le rapport suivent après **Enregistrer**. Les notes du modèle sont des propositions : discutez-les en groupe.
 
 Chaque étape s'ouvre quand la précédente est terminée. Vos données restent sur votre ordinateur, dans `data/local` (ou dans Docker si vous avez suivi l'étape 3).
 
-## 6. En cas de problème
+## 6. (Optionnel) Activer les agents IA
 
+Les agents utilisent un modèle qui tourne sur votre ordinateur avec Ollama : c'est gratuit et sans clé. Sans Ollama, le reste de l'application marche normalement, et l'agent de recherche suit des règles fixes.
+
+1. Installez Ollama : https://ollama.com/download
+2. Dans un terminal, téléchargez le modèle conseillé (environ 2 Go) :
+
+       ollama pull llama3.2
+
+3. Ouvrez la page **Agents IA** de l'application.
+
+Le modèle plus léger `llama3.2:1b` (environ 1,3 Go) marche aussi, mais il recopie souvent les faits au lieu de rédiger.
+
+- **Agent de recherche** : il propose des mots par domaine et par langue, lance la vraie recherche dans Google News, mesure les articles pertinents et corrige. Il ne change vos réglages que si vous cliquez sur **Utiliser ces recherches**. Relisez surtout les traductions.
+- **Agent de rapport** : il rédige une courte synthèse en tête des parties du rapport, à partir de vos faits et des articles collectés. Chaque phrase cite sa source. Une phrase sans source réelle, ou avec un chiffre ou un nom absent de sa source, est refusée et affichée avec la raison. Si un fait change, les phrases qui le citent disparaissent du rapport.
+
+Le contrôle vérifie les chiffres, les noms et les mots, pas le sens exact : relisez chaque phrase avant de rendre le rapport. Sans carte graphique, comptez quelques minutes par agent.
+
+## 7. En cas de problème
+
+- **Le PDF écrit « [texte en arabe] »** : relancez l'installation des modules Python de l'étape 2, il en manque un (`uharfbuzz`).
 - **« python » ou « npm » est introuvable** : le logiciel n'est pas installé, ou le terminal était déjà ouvert pendant l'installation. Fermez-le et rouvrez-le.
 - **Le site s'ouvre mais ne trouve pas l'API** : vérifiez que le terminal 1 est toujours ouvert et n'affiche pas d'erreur.
 - **« Port already in use »** : une autre copie de l'application tourne déjà. Fermez ses terminaux.
 - **« GDELT ne répond pas »** : ce service gratuit est souvent saturé. Google News prend le relais automatiquement.
 
-Les articles viennent du [projet GDELT](https://www.gdeltproject.org/), de Google News et de flux RSS de médias. Les thèmes et le ton sont calculés à partir des titres : vérifiez-les avant toute décision.
+Les articles viennent du [projet GDELT](https://www.gdeltproject.org/), de Google News, d'[arXiv](https://arxiv.org/) (publications scientifiques) et de flux RSS de médias. Les thèmes et le ton sont calculés à partir des titres : vérifiez-les avant toute décision.

@@ -3,8 +3,10 @@
 import Link from "next/link";
 
 import Card from "@/components/Card";
+import DomainEditor from "@/components/DomainEditor";
 import NotSupported from "@/components/NotSupported";
 import Notice from "@/components/Notice";
+import ReportSettingsCard from "@/components/ReportSettingsCard";
 import { useVeille } from "@/lib/veille-context";
 
 const THEMES = ["Innovation produit", "Stratégie de prix", "Tendances du marché"];
@@ -21,13 +23,14 @@ export default function ConfigurerPage() {
   const unavailable = supported?.unavailable_platforms ?? {};
 
   return (
+    <>
     <Card>
       <h1>Configurer — {v.project}</h1>
       <span className="muted">Ces réglages sont propres à ce projet et enregistrés automatiquement.</span>
       <Notice>
         Avec « rss » coché, une collecte cherche vos mots-clés et vos concurrents dans GDELT et dans les flux de médias du
         projet (data/medias.json), en plus des sources déclarées. Google News prend le relais si GDELT ne répond pas ou
-        trouve trop peu d&apos;articles. L&apos;objectif et le thème sont seulement affichés.
+        trouve trop peu d&apos;articles. Les recherches par domaine, plus bas, passent toujours par Google News. L&apos;objectif et le thème sont seulement affichés.
       </Notice>
       <label className="field">
         Objectif
@@ -53,6 +56,7 @@ export default function ConfigurerPage() {
           onChange={(e) => v.setCompetitorsText(e.target.value)}
         />
       </label>
+      <DomainEditor />
       <fieldset className="field" style={{ border: "none" }}>
         <legend>Types de sources à activer</legend>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 16, marginTop: 6 }}>
@@ -101,5 +105,7 @@ export default function ConfigurerPage() {
         )}
       </div>
     </Card>
+    {v.projectId && <ReportSettingsCard key={v.projectId} projectId={v.projectId} />}
+    </>
   );
 }

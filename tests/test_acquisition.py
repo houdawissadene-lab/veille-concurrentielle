@@ -182,7 +182,7 @@ def test_collect_mastodon_network_error(mock_get):
 @patch('src.acquisition.collector.feedparser.parse')
 @patch('src.acquisition.collector.is_allowed_by_robots', return_value=False)
 def test_collect_flux_respecte_robots_sauf_exception(mock_robots, mock_parse):
-    mock_parse.return_value = Mock(bozo=False, entries=[{"link": "https://a.com/1", "title": "T"}])
+    mock_parse.return_value = Mock(bozo=False, **{"get.return_value": 200}, entries=[{"link": "https://a.com/1", "title": "T"}])
     assert collect(Source("m", "https://media.example/rss", "media")) == []
     mock_parse.assert_not_called()
     assert len(collect(Source("g", "https://news.google.com/rss/search?q=x", "rss"))) == 1

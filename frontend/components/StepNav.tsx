@@ -6,6 +6,13 @@ import { usePathname } from "next/navigation";
 import { STEPS } from "@/lib/steps";
 import { useVeille } from "@/lib/veille-context";
 
+/** Pages remplies à la main, accessibles à tout moment. */
+const SIDE_PAGES = [
+  { href: "/faits", label: "Faits sourcés" },
+  { href: "/opportunites", label: "Opportunités" },
+  { href: "/agents", label: "Agents IA" },
+];
+
 /** Barre du parcours : une étape reste bloquée tant que la précédente n'est pas faite. */
 export default function StepNav() {
   const pathname = usePathname();
@@ -66,6 +73,13 @@ export default function StepNav() {
             </li>
           );
         })}
+        <li style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+          {SIDE_PAGES.map(({ href, label }) => (
+            <Link key={href} href={href} className="btn-secondary" aria-current={pathname.startsWith(href) ? "page" : undefined} style={{ textDecoration: "none" }}>
+              {label}
+            </Link>
+          ))}
+        </li>
       </ol>
     </nav>
   );

@@ -295,3 +295,31 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
 .btn-secondary:disabled, .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-danger { background: #B91C1C; border-color: #B91C1C; color: #FFFFFF; }
 .text-input { font-size: 14px; padding: 8px 12px; border: 1px solid #E7E3DA; border-radius: 8px; min-width: 240px; }
+.fact-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+/* Le champ fichier reste accessible au clavier, mais seul son libellé est visible. */
+.file-button { position: relative; overflow: hidden; }
+.file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-button:focus-within { outline: 2px solid #5B3FD6; outline-offset: 2px; }
+
+/* Rapport en 10 parties */
+.report section { display: flex; flex-direction: column; gap: 12px; margin-top: 28px; }
+.report p, .report ul, .report h3, .report h4, .report figure { margin: 0; }
+.report h3 { font-size: 18px; }
+.report h4 { font-size: 15px; margin-top: 8px; }
+.report p, .report li { line-height: 1.6; font-size: 14px; }
+.report ul { padding-left: 20px; }
+.report figcaption { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.report tr:target { background: #FEF3C7; }
+.report-bar { display: grid; grid-template-columns: 170px minmax(0, 1fr) 130px; gap: 12px; align-items: center; font-size: 13px; padding: 3px 0; }
+.report-bar-track > span { display: block; height: 14px; background: #5B3FD6; border-radius: 0 4px 4px 0; }
+
+/* Dans une phrase, un lien vers une source reste sur la ligne. */
+.report .source-link, .inline-sources .source-link { display: inline; min-height: 0; }
+
+/* Page Opportunités */
+.score-input { width: 64px; padding: 6px 8px; border: 1px solid #E7E3DA; border-radius: 8px; font: inherit; font-size: 13px; }
+.cell-input { width: 100%; min-width: 120px; padding: 6px 8px; border: 1px solid #E7E3DA; border-radius: 8px; font: inherit; font-size: 13px; }

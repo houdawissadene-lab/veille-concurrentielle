@@ -1,16 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 
 import Card from "@/components/Card";
 import KpiCard, { KpiGrid } from "@/components/KpiCard";
 import Notice from "@/components/Notice";
 import PipelineStepper from "@/components/PipelineStepper";
 import RunHistoryTable from "@/components/RunHistoryTable";
+import RunLog from "@/components/RunLog";
 import { useVeille } from "@/lib/veille-context";
 
 export default function CollecterPage() {
-  const { theme, snapshot, runHistory, isCollecting, collect, lastCollect, sourcesInfo, lockOf } = useVeille();
+  const { theme, snapshot, runHistory, isCollecting, collect, lastCollect, sourcesInfo, lockOf, projectId, domains } = useVeille();
+  const [openLog, setOpenLog] = useState<string | null>(null);
+  useEffect(() => setOpenLog(null), [projectId]);
+  // Après une relance, on montre le journal de la nouvelle collecte et ses différences.
+  const latest = runHistory[0];
+  useEffect(() => {
+    if (latest?.replay_of) setOpenLog((open) => (open === latest.replay_of ? latest.id : open));
+  }, [latest]);
   const sources: { name: string; url: string; type: string; read?: number; documents?: number; error?: string }[] =
     lastCollect?.sources ?? sourcesInfo?.sources ?? [];
   const emptySources = lastCollect?.sources.filter((s) => s.read === 0 && !s.error).length ?? 0;
@@ -62,7 +71,7 @@ export default function CollecterPage() {
           </Notice>
         )}
 
-        {gdeltUsed && googleUsed && (
+        {gdeltUsed && googleUsed && !domains.length && (
           <Notice>
             {gdeltError ?? "GDELT a renvoyé trop peu d'articles pour une analyse"} : Google News a pris le relais pour cette
             collecte. Vous pouvez relancer une collecte plus tard pour réessayer GDELT.
@@ -123,7 +132,8 @@ export default function CollecterPage() {
         )}
 
         <h2 style={{ margin: "8px 0 0", fontSize: 16 }}>Historique des exécutions</h2>
-        <RunHistoryTable runs={runHistory} />
+        <RunHistoryTable runs={runHistory} onOpenLog={setOpenLog} />
+        {openLog && <RunLog runId={openLog} onClose={() => setOpenLog(null)} />}
       </Card>
 
       <Card id="qualite">

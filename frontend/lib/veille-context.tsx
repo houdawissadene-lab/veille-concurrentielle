@@ -5,7 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import {
-  ApiError, getAlerts, getProjects, getResults, getSources, postCollect, postProject, putProject, removeProject,
+  ApiError, getAlerts, getProjects, getResults, getSources, postCollect, postFromTemplate, postProject, postReplay, putProject, removeProject,
   splitList,
 } from "./api";
 import { currentRunId, stepLock, type Lock } from "./steps";
@@ -18,8 +18,10 @@ import {
   type ProjectApi,
   type ProjectBody,
   type RunItem,
+  type SearchDomain,
   type Snapshot,
   type SourcesInfo,
+  type Terms,
 } from "./types";
 
 const ALL_LEVELS: AlertLevel[] = ["baisse", "variation", "opportunite"];
@@ -40,6 +42,10 @@ export type Project = {
   customUrlType: "html" | "rss";
   urlsInput: string;
   socialPlatforms: string[];
+  domains: SearchDomain[];
+  geography: Terms;
+  periodDays: number;
+  country: string;
   runs: RunItem[];
   documentCount: number;
 };
@@ -51,7 +57,7 @@ function fromApi(p: ProjectApi): Project {
     id: p.id, name: p.name, goal: p.goal, theme: p.theme,
     keywordsText: p.keywords.join(", "), competitorsText: p.competitors.join(", "),
     sourceTypes: p.source_types, customUrlType: p.custom_url_type, urlsInput: p.urls.join("\n"),
-    socialPlatforms: p.social_platforms, runs: p.runs, documentCount: p.document_count ?? 0,
+    socialPlatforms: p.social_platforms, domains: p.domains, geography: p.geography, periodDays: p.period_days, country: p.country, runs: p.runs, documentCount: p.document_count ?? 0,
   };
 }
 
@@ -60,7 +66,7 @@ function toBody(p: Project): ProjectBody {
     name: p.name, goal: p.goal, theme: p.theme,
     keywords: splitList(p.keywordsText, ","), competitors: splitList(p.competitorsText, ","),
     source_types: p.sourceTypes, custom_url_type: p.customUrlType, urls: splitList(p.urlsInput, "\n"),
-    social_platforms: p.socialPlatforms,
+    social_platforms: p.socialPlatforms, domains: p.domains, geography: p.geography, period_days: p.periodDays, country: p.country,
   };
 }
 
@@ -77,8 +83,9 @@ type VeilleState = {
   projectId: string;
   project: string;
   selectProject: (id: string) => void;
-  /** Ces trois actions lèvent une ApiError avec un message lisible en cas de refus. */
+  /** Ces quatre actions lèvent une ApiError avec un message lisible en cas de refus. */
   createProject: (name: string, keywordsText: string, competitorsText: string) => Promise<void>;
+  createFromTemplate: (templateId: string) => Promise<void>;
   renameProject: (id: string, name: string) => Promise<void>;
   deleteProject: (id: string) => Promise<void>;
   /** Change après chaque collecte : sert à recharger les écrans. */
@@ -108,12 +115,22 @@ type VeilleState = {
   setUrlsInput: (v: string) => void;
   socialPlatforms: string[];
   toggleSocial: (p: string) => void;
+  domains: SearchDomain[];
+  setDomains: (v: SearchDomain[]) => void;
+  geography: Terms;
+  setGeography: (v: Terms) => void;
+  periodDays: number;
+  setPeriodDays: (v: number) => void;
+  country: string;
+  setCountry: (v: string) => void;
 
   snapshot: Snapshot;
   runHistory: RunItem[];
   isCollecting: boolean;
   errorMsg: string;
   collect: () => Promise<void>;
+  /** Relance exactement les recherches d'une collecte passée. */
+  replay: (runId: string) => Promise<void>;
   /** Bilan de la dernière collecte : mots-clés trouvés, réglages ignorés. */
   lastCollect: Pick<CollectResponse, "keywords" | "keyword_matches" | "ignored_settings" | "sources"> | null;
   /** Sources réellement interrogées et réglages pris en charge par le pipeline. */
@@ -261,7 +278,14 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
       name, goal: DEFAULT_GOAL, theme: DEFAULT_THEME,
       keywords: splitList(keywordsText, ","), competitors: splitList(competitorsText, ","),
       source_types: ["rss", "html"], custom_url_type: "html", urls: [], social_platforms: [],
+      domains: [], geography: {}, period_days: 90, country: "MA",
     });
+    setProjects((prev) => [...prev, fromApi(created)]);
+    setProjectId(created.id);
+  }, []);
+
+  const createFromTemplate = useCallback(async (templateId: string) => {
+    const created = await postFromTemplate(templateId);
     setProjects((prev) => [...prev, fromApi(created)]);
     setProjectId(created.id);
   }, []);
@@ -338,19 +362,11 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
     document.body.classList.toggle("dark", darkMode);
   }, [darkMode]);
 
-  const collect = useCallback(async () => {
-    const p = projectsRef.current.find((x) => x.id === activeIdRef.current);
-    if (!p) return;
-    const { name: _name, ...settings } = toBody(p);
-    if (!settings.keywords.length || !settings.source_types.length) {
-      setErrorMsg("Indiquez au moins un mot-clé et un type de source dans Configurer.");
-      return;
-    }
-
+  const runCollect = useCallback(async (p: Project, start: () => Promise<CollectResponse>) => {
     setIsCollecting(true);
     setErrorMsg("");
     try {
-      const data = await postCollect({ ...settings, project_id: p.id });
+      const data = await start();
       // L'utilisateur a pu changer de projet pendant la collecte.
       if (activeIdRef.current === p.id) setSnapshot(data.snapshot);
       setProjects((prev) =>
@@ -379,10 +395,26 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const collect = useCallback(async () => {
+    const p = projectsRef.current.find((x) => x.id === activeIdRef.current);
+    if (!p) return;
+    const { name: _name, ...settings } = toBody(p);
+    if (!settings.keywords.length || !settings.source_types.length) {
+      setErrorMsg("Indiquez au moins un mot-clé et un type de source dans Configurer.");
+      return;
+    }
+    await runCollect(p, () => postCollect({ ...settings, project_id: p.id }));
+  }, [runCollect]);
+
+  const replay = useCallback(async (runId: string) => {
+    const p = projectsRef.current.find((x) => x.id === activeIdRef.current);
+    if (p) await runCollect(p, () => postReplay(p.id, runId));
+  }, [runCollect]);
+
   const value = useMemo<VeilleState>(
     () => ({
       projects, projectId, project: active?.name ?? "", selectProject: setProjectId,
-      createProject, renameProject, deleteProject, dataVersion, lockOf, markAnalysed,
+      createProject, createFromTemplate, renameProject, deleteProject, dataVersion, lockOf, markAnalysed,
       searchQuery, setSearchQuery,
       darkMode, toggleDarkMode: () => setDarkMode((d) => !d),
       goal: active?.goal ?? "", setGoal: (goal) => update({ goal }),
@@ -396,13 +428,17 @@ export function VeilleProvider({ children }: { children: React.ReactNode }) {
       urlsInput: active?.urlsInput ?? "", setUrlsInput: (urlsInput) => update({ urlsInput }),
       socialPlatforms: active?.socialPlatforms ?? [],
       toggleSocial: (p) => update((x) => ({ socialPlatforms: toggle(x.socialPlatforms, p) })),
-      snapshot, runHistory, isCollecting, errorMsg, collect, lastCollect, sourcesInfo,
+      snapshot, runHistory, isCollecting, errorMsg, collect, replay, lastCollect, sourcesInfo,
+      domains: active?.domains ?? [], setDomains: (domains) => update({ domains }),
+      geography: active?.geography ?? {}, setGeography: (geography) => update({ geography }),
+      periodDays: active?.periodDays ?? 90, setPeriodDays: (periodDays) => update({ periodDays }),
+      country: active?.country ?? "MA", setCountry: (country) => update({ country }),
       dataSource, setDataSource, alertThreshold, setAlertThreshold,
       alertLevels, toggleAlertLevel: (l) => setAlertLevels((prev) => toggle(prev, l) as AlertLevel[]),
       alerts, alertsWeek, alertsError, unreadAlerts, markAlertsRead,
     }),
-    [projects, projectId, active, createProject, renameProject, deleteProject, dataVersion, lockOf, markAnalysed, update,
-     searchQuery, darkMode, snapshot, runHistory, isCollecting, errorMsg, collect, lastCollect, sourcesInfo,
+    [projects, projectId, active, createProject, createFromTemplate, renameProject, deleteProject, dataVersion, lockOf, markAnalysed, update,
+     searchQuery, darkMode, snapshot, runHistory, isCollecting, errorMsg, collect, replay, lastCollect, sourcesInfo,
      dataSource, alertThreshold, alertLevels, alerts, alertsWeek, alertsError, unreadAlerts, markAlertsRead],
   );
 
