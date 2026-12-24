@@ -21,7 +21,8 @@ def classify_record(
     lower_text = full_text.lower()
     text_tokens = _tokenize(full_text)
     keyword_set = {kw.strip().lower() for kw in keywords if kw and kw.strip()}
-    present_keywords = {kw for kw in keyword_set if kw in lower_text}
+    present_keywords = {kw for kw in keyword_set
+                        if re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", lower_text)}
 
     scores: dict[str, int] = {}
 

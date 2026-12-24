@@ -10,13 +10,14 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from src.common.models import RawIngestionItem, Source
+from src.common.models import Source
 from src.processing.classifier import classify_record
 from src.processing.cleaner import clean_text, find_keywords
 from src.processing.competitors import detect_competitors
 from src.processing.deduplicator import Deduplicator, compute_content_hash
 from src.processing.enricher import enrich_and_bundle
 from src.processing.integrator import integrate_item
+from src.processing.loader import load_items
 from src.storage.database import Storage
 
 load_dotenv()
@@ -24,18 +25,10 @@ load_dotenv()
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def load_raw_items(json_path: Path) -> list[RawIngestionItem]:
-    if not json_path.exists():
-        raise FileNotFoundError(f"Fichier introuvable : {json_path}")
-    raw_list = json.loads(json_path.read_text(encoding="utf-8"))
-    if not isinstance(raw_list, list):
-        raise ValueError("Le fichier JSON d'entrée doit contenir une liste d'objets.")
-    return [RawIngestionItem.model_validate(entry) for entry in raw_list]
-
-
-def run_pipeline(input_path: Path, dry_run: bool = False,
-                 competitors: list[str] | None = None) -> list[dict]:
-    items = load_raw_items(input_path)
+def run_pipeline(input_path, dry_run: bool = False, competitors: list[str] | None = None,
+                 keywords: list[str] | None = None) -> list[dict]:
+    """input_path : fichier, dossier, adresse web ou base (ou une liste de ces origines)."""
+    items = load_items(input_path, keywords=keywords)
     deduplicator = Deduplicator()
     storage = Storage(dry_run=dry_run)
     bundles: list[dict] = []
@@ -182,11 +175,13 @@ def run(keywords: list[str], sources: list[Source] | None = None,
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", type=Path, default=ROOT / "data" / "samples" / "sample_raw.json")
+    parser.add_argument("--input", nargs="+", default=[str(ROOT / "data" / "samples" / "sample_raw.json")],
+                        help="fichiers, dossiers, adresses web ou bases")
+    parser.add_argument("--keywords", nargs="*", default=[], help="mots-clés à surveiller")
     parser.add_argument("--dry-run", action="store_true")
     return parser.parse_args()
 
 
 if __name__ == "__main__":
     args = parse_args()
-    run_pipeline(input_path=args.input, dry_run=args.dry_run)
+    run_pipeline(input_path=args.input, dry_run=args.dry_run, keywords=args.keywords)

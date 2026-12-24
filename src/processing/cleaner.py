@@ -1,19 +1,28 @@
 import html
 import re
+import unicodedata
 
 from bs4 import BeautifulSoup
 
 from src.common.models import CleanDocument, RawDocument
 
+INVISIBLE = re.compile(r"[\u00ad\u200b-\u200f\u2060\ufeff]")  # césure douce, espaces de largeur nulle
+LINE_HYPHEN = re.compile(r"(?<=[a-zà-ÿ])-\s*\n\s*(?=[a-zà-ÿ])")  # « concur-\nrent » (PDF)
+
 
 def clean_text(raw_text: str | None) -> str:
+    """Nettoie du HTML, du texte brut, un PDF, un résultat d'OCR ou un tableau."""
     if not raw_text:
         return ""
-    unescaped = html.unescape(raw_text)
-    soup = BeautifulSoup(unescaped, "html.parser")
-    for tag in soup(["script", "style", "noscript"]):
-        tag.decompose()
-    text = soup.get_text(separator=" ")
+    text = html.unescape(raw_text)
+    text = unicodedata.normalize("NFKC", text)  # ligatures « ﬁ » -> « fi », espaces spéciaux
+    text = INVISIBLE.sub("", text)
+    text = LINE_HYPHEN.sub("", text)  # à faire avant de supprimer les retours à la ligne
+    if "<" in text:  # inutile (et lent) d'analyser du HTML s'il n'y a pas de balise
+        soup = BeautifulSoup(text, "html.parser")
+        for tag in soup(["script", "style", "noscript"]):
+            tag.decompose()
+        text = soup.get_text(separator=" ")
     text = re.sub(r"[\x00-\x1f\x7f]+", " ", text)
     return re.sub(r"\s+", " ", text).strip()
 

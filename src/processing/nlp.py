@@ -4,6 +4,7 @@ from functools import lru_cache
 
 LABELS = {"ORG", "PRODUCT", "MONEY", "GPE", "DATE"}
 IGNORE = {"ai", "new ai", "eur", "usd", "mad"}  # frequent false positives
+MAX_CHARS = 100_000  # spaCy refuse les textes trop longs (gros PDF, grandes tables)
 
 
 @lru_cache(maxsize=1)
@@ -21,6 +22,6 @@ def extract_entities(text: str) -> list[dict]:
     if nlp is None or not text:
         return []
     found = dict.fromkeys(
-        (ent.text, ent.label_) for ent in nlp(text).ents
+        (ent.text, ent.label_) for ent in nlp(text[:MAX_CHARS]).ents
         if ent.label_ in LABELS and ent.text.lower() not in IGNORE)
     return [{"text": t, "label": label} for t, label in found]

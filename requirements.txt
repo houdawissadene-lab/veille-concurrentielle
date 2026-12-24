@@ -17,3 +17,10 @@ uvicorn
 httpx
 fpdf2
 uharfbuzz
+lxml
+python-docx
+openpyxl
+pypdf
+pymupdf
+pytesseract
+pillow
