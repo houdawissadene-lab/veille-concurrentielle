@@ -86,6 +86,17 @@ def test_bundles_non_mutes():
     assert json.dumps(doc, sort_keys=True) == before
 
 
+def test_document_compte_pour_chaque_concurrent_mais_prix_au_principal():
+    doc = bundle("x1", "Acme", "prix", 100, "EUR", "Croissance face à Beta")
+    doc["document_record"]["competitors"] = ["Acme", "Beta"]
+    report = compare_competitors([doc])
+    assert {p["competitor"]: p["document_count"] for p in report["competitors"]} == {"Acme": 1, "Beta": 1}
+    assert report["total_documents_with_competitor"] == 1
+    prices = {p["competitor"]: p["price_stats_by_currency"] for p in report["competitors"]}
+    assert prices["Acme"]["EUR"]["count"] == 1 and prices["Beta"] == {}
+    assert rule_based_swot("Beta", [doc])["swot"]["opportunities"]
+
+
 def test_llm_limits_documents_for_small_local_model():
     docs = [bundle(f"a{i}", "Acme", "Innovation", content=f"Fait {i}.") for i in range(10)]
     seen = {}

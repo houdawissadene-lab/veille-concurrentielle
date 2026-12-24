@@ -271,3 +271,27 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
   font-weight: 600;
   margin-left: 6px;
 }
+
+.project-list { display: flex; flex-direction: column; gap: 12px; }
+.project {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #E7E3DA;
+  border-radius: 10px;
+}
+.project[data-active] { border-color: #5B3FD6; }
+.btn-secondary, .btn-danger {
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border: 1px solid #CFC9DA;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #1F1B2E;
+  cursor: pointer;
+}
+.btn-secondary:disabled, .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-danger { background: #B91C1C; border-color: #B91C1C; color: #FFFFFF; }
+.text-input { font-size: 14px; padding: 8px 12px; border: 1px solid #E7E3DA; border-radius: 8px; min-width: 240px; }

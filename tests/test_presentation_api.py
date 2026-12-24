@@ -129,9 +129,9 @@ def test_sources_listees_et_reglages_pris_en_charge(client):
 def test_collect_transmet_les_reglages_et_signale_les_ignores(client, monkeypatch):
     calls = []
 
-    def fake_run(keywords, sources, competitors):
+    def fake_run(keywords, sources, competitors, watch_id):
         calls.append((sources, competitors))
-        return [{"name": s.name, "type": s.type, "url": s.url, "documents": 0} for s in sources]
+        return [{"name": s.name, "type": s.type, "url": s.url, "documents": 0, "saved": 0} for s in sources]
 
     monkeypatch.setattr(api, "run", fake_run)
     data = client.post("/api/collect", json={
@@ -153,14 +153,15 @@ def test_collecte_jusqu_au_swot(client, tmp_path, monkeypatch):
     from src.common.models import RawDocument
     monkeypatch.setattr(pipeline, "Storage", lambda dry_run=False: Storage(path=tmp_path / "veille.json"))
     monkeypatch.setattr("src.acquisition.collector.collect", lambda source: [
-        RawDocument(source.name, "https://example.org/1", "Nike mise sur l'innovation", "Face à adidas",
+        RawDocument(source.name, "https://example.org/1", "Nike mise sur l'innovation", "Face à adidas et Puma",
                     "Mon, 14 Dec 2026 08:00:00 GMT")])
     data = client.post("/api/collect", json={
-        "keywords": ["adidas"], "competitors": ["Nike", "Puma"], "source_types": ["rss"]}).json()
+        "keywords": ["adidas"], "competitors": ["Nike", "Puma", "Asics"], "source_types": ["rss"]}).json()
     assert data["run"]["status"] == "Succès"
     assert data["keyword_matches"] == 1
     dashboard = client.get("/api/dashboard").json()
-    assert [c["competitor"] for c in dashboard["competitors"]["competitors"]] == ["Nike"]
+    assert [c["competitor"] for c in dashboard["competitors"]["competitors"]] == ["Nike", "Puma"]
+    assert dashboard["competitors"]["total_documents_with_competitor"] == 1
     assert dashboard["swot_by_competitor"]["Nike"]["swot"]["strengths"]
 
 
@@ -177,7 +178,7 @@ def test_dashboard_stockage_ignore_semaine_en_cours(monkeypatch):
     bundles = [{"source_url": f"https://example.org/{i}", "published_at": day,
                 "document_record": {"keywords_found": ["adidas"]}}
                for i, day in enumerate(["2026-12-14T08:00:00", "2026-12-15T08:00:00", "2026-12-21T08:00:00"])]
-    monkeypatch.setattr(services, "load_bundles", lambda storage=None: bundles)
+    monkeypatch.setattr(services, "load_bundles", lambda *args: bundles)
     data = services.dashboard("stockage", today=date(2026, 12, 21))
     assert data["current_week"] == "2026-W52"
     assert data["reference_week"] == "2026-W51"

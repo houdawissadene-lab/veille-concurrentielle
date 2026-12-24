@@ -3,6 +3,7 @@
 import argparse
 import json
 import tempfile
+from collections import Counter, deque
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -11,8 +12,8 @@ from dotenv import load_dotenv
 
 from src.common.models import RawIngestionItem, Source
 from src.processing.classifier import classify_record
-from src.processing.cleaner import clean_text
-from src.processing.competitors import detect_competitor
+from src.processing.cleaner import clean_text, find_keywords
+from src.processing.competitors import detect_competitors
 from src.processing.deduplicator import Deduplicator, compute_content_hash
 from src.processing.enricher import enrich_and_bundle
 from src.processing.integrator import integrate_item
@@ -60,7 +61,8 @@ def run_pipeline(input_path: Path, dry_run: bool = False,
             # 3. intégration, classification, enrichissement
             record = integrate_item(item=item, content_hash=content_hash, sequence_index=idx)
             if not record.competitor and competitors:
-                record.competitor = detect_competitor(record.title, record.body, competitors)
+                record.competitors = detect_competitors(record.title, record.body, competitors)
+                record.competitor = next(iter(record.competitors), None)
             classification = classify_record(
                 full_text=record.full_text, topics=record.topics, keywords=record.keywords)
             bundle = enrich_and_bundle(record=record, classification=classification)
@@ -83,6 +85,10 @@ def run_pipeline(input_path: Path, dry_run: bool = False,
     return bundles
 
 
+# En dessous, la réponse de GDELT est trop pauvre pour une analyse : on ajoute Google News.
+GDELT_MIN_ARTICLES = 20
+
+
 def _parse_date(text: str) -> str | None:
     """Date RSS (RFC 822) ou ISO -> ISO avec fuseau ; None si absente ou illisible."""
     for parse in (parsedate_to_datetime, datetime.fromisoformat):
@@ -95,23 +101,46 @@ def _parse_date(text: str) -> str | None:
 
 
 def run(keywords: list[str], sources: list[Source] | None = None,
-        competitors: list[str] | None = None) -> list[dict]:
+        competitors: list[str] | None = None, watch_id: str = "web_ui") -> list[dict]:
     """Utilisé par la page web : collecte puis même pipeline que le terminal.
 
     sources : sources à interroger (par défaut, celles de sources.json).
     competitors : noms à repérer dans les textes.
-    Renvoie le nombre de documents lus pour chaque source.
+    watch_id : projet auquel rattacher les documents.
+    Les flux de médias parlent de tout et GDELT cherche dans le texte entier : on n'en
+    garde que les articles dont le titre ou le texte reçu cite un mot-clé ou un concurrent.
+    Si GDELT ne répond pas ou renvoie trop peu d'articles, Google News prend le relais.
+    Renvoie, pour chaque source, le nombre de documents lus, gardés, puis enregistrés (sans les doublons).
     """
     from src.acquisition.collector import collect
+    from src.acquisition.gdelt import SourceUnavailable
     from src.sources.registry import load_sources
+    from src.sources.selection import news_sources
 
     items, summary = [], []
-    for source in load_sources() if sources is None else sources:
-        docs = collect(source)
+    queue = deque(load_sources() if sources is None else sources)
+    gdelt_down, gdelt_kept = "", 0
+    while queue:
+        source = queue.popleft()
+        docs, error = [], ""
+        try:
+            if source.type == "gdelt" and gdelt_down:
+                raise SourceUnavailable(gdelt_down)  # inutile d'attendre une seconde fois
+            docs = collect(source)
+        except SourceUnavailable as exc:
+            error = gdelt_down = str(exc)
+        read = len(docs)
+        if source.type in ("media", "gdelt"):
+            terms = keywords + (competitors or [])
+            docs = [d for d in docs if find_keywords(clean_text(f"{d.title} {d.content}"), terms)]
         summary.append({"name": source.name, "type": source.type, "url": source.url,
-                        "documents": len(docs)})
+                        "read": read, "documents": len(docs), "error": error})
+        if source.type == "gdelt":
+            gdelt_kept += len(docs)
+            if not any(s.type == "gdelt" for s in queue) and (gdelt_down or gdelt_kept < GDELT_MIN_ARTICLES):
+                queue.extendleft(reversed(news_sources(keywords, competitors or [])))
         items += [
-            {"watch_id": "web_ui", "keywords": keywords,
+            {"watch_id": watch_id, "keywords": keywords,
              "source": {"name": doc.source, "type": source.type, "url": doc.url,
                         "collected_at": datetime.now(timezone.utc).isoformat()},
              "raw_payload": {"title": doc.title, "body": doc.content,
@@ -121,8 +150,9 @@ def run(keywords: list[str], sources: list[Source] | None = None,
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "items.json"
         path.write_text(json.dumps(items), encoding="utf-8")
-        run_pipeline(path, competitors=competitors)
-    return summary
+        bundles = run_pipeline(path, competitors=competitors)
+    saved = Counter(b["source_name"] for b in bundles)
+    return [{**row, "saved": saved[row["name"]]} for row in summary]
 
 
 def parse_args():

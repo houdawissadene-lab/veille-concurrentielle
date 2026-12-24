@@ -19,7 +19,7 @@ const LEVELS: { id: AlertLevel; label: string; help: string }[] = [
 export default function RapporterPage() {
   const {
     alertsWeek,
-    project, dataSource, setDataSource, alertThreshold, setAlertThreshold, alertLevels, toggleAlertLevel,
+    project, projectId, dataSource, setDataSource, alertThreshold, setAlertThreshold, alertLevels, toggleAlertLevel,
     alerts, alertsError, markAlertsRead, snapshot,
   } = useVeille();
   const docs = useFilteredDocs();
@@ -148,7 +148,7 @@ export default function RapporterPage() {
               seuil {alertThreshold} %).
             </span>
           </div>
-          <a href={pdfExportUrl(project, dataSource, alertThreshold)} className="btn-primary" download>
+          <a href={pdfExportUrl(projectId, project, dataSource, alertThreshold)} className="btn-primary" download>
             Télécharger le rapport PDF
           </a>
         </div>
@@ -161,7 +161,7 @@ export default function RapporterPage() {
             <span className="muted">Titre, source, URL, date, mots-clés et texte des documents collectés.</span>
           </div>
           <a
-            href={csvExportUrl({ source: csvSource || undefined, keyword: csvKeyword || undefined, since: csvSince || undefined })}
+            href={csvExportUrl(projectId, { source: csvSource || undefined, keyword: csvKeyword || undefined, since: csvSince || undefined })}
             className="btn-primary"
             download
           >

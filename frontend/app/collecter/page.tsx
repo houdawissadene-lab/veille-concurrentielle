@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import Card from "@/components/Card";
 import KpiCard, { KpiGrid } from "@/components/KpiCard";
 import Notice from "@/components/Notice";
@@ -8,10 +10,14 @@ import RunHistoryTable from "@/components/RunHistoryTable";
 import { useVeille } from "@/lib/veille-context";
 
 export default function CollecterPage() {
-  const { theme, snapshot, runHistory, isCollecting, collect, lastCollect, sourcesInfo } = useVeille();
-  const sources: { name: string; url: string; type: string; documents?: number }[] =
+  const { theme, snapshot, runHistory, isCollecting, collect, lastCollect, sourcesInfo, lockOf } = useVeille();
+  const sources: { name: string; url: string; type: string; read?: number; documents?: number; error?: string }[] =
     lastCollect?.sources ?? sourcesInfo?.sources ?? [];
-  const emptySources = lastCollect?.sources.filter((s) => s.documents === 0).length ?? 0;
+  const emptySources = lastCollect?.sources.filter((s) => s.read === 0 && !s.error).length ?? 0;
+
+  const gdeltError = lastCollect?.sources.find((s) => s.type === "gdelt" && s.error)?.error;
+  const gdeltUsed = lastCollect?.sources.some((s) => s.type === "gdelt") ?? false;
+  const googleUsed = lastCollect?.sources.some((s) => s.name.startsWith("Google News")) ?? false;
 
   return (
     <>
@@ -23,18 +29,27 @@ export default function CollecterPage() {
               Le pipeline enchaîne : exploration, extraction, nettoyage, stockage, analyses et alertes.
             </span>
           </div>
-          <button type="button" className="btn-primary" onClick={collect} disabled={isCollecting}>
-            {isCollecting ? "Collecte en cours…" : "Collecter maintenant"}
-          </button>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <button type="button" className="btn-primary" onClick={collect} disabled={isCollecting}>
+              {isCollecting ? "Collecte en cours…" : "Collecter maintenant"}
+            </button>
+            {!isCollecting && !lockOf(4) && <Link href="/analyser" className="btn-primary">Voir l&apos;analyse →</Link>}
+          </div>
         </div>
 
         <KpiGrid columns={4}>
           <KpiCard label="Thème actif" value={theme} size={18} />
           <KpiCard label="Pages / bruts" value={snapshot.raw_count} size={18} />
-          <KpiCard label="Enregistrements extraits" value={snapshot.clean_count} size={18} />
-          <KpiCard label="Rejetés" value={snapshot.rejected_count} size={18} color="#C2410C" />
+          <KpiCard label="Documents affichés" value={snapshot.clean_count} size={18} />
+          <KpiCard label="Doublons" value={snapshot.rejected_count} size={18} color="#C2410C" />
         </KpiGrid>
 
+        {snapshot.hidden_count > 0 && (
+          <Notice>
+            {snapshot.hidden_count} document(s) déjà collectés ne citent ni vos mots-clés ni vos concurrents actuels, ou ont été trouvés deux fois : ils
+            sont conservés, mais pas affichés ni analysés.
+          </Notice>
+        )}
         {lastCollect && lastCollect.keyword_matches === 0 && (
           <Notice>
             Aucun document collecté ne contient vos mots-clés ({lastCollect.keywords.join(", ")}). Les sources
@@ -44,6 +59,13 @@ export default function CollecterPage() {
         {lastCollect && lastCollect.ignored_settings.length > 0 && (
           <Notice>
             Réglages ignorés lors de cette collecte : {lastCollect.ignored_settings.join(", ")}.
+          </Notice>
+        )}
+
+        {gdeltUsed && googleUsed && (
+          <Notice>
+            {gdeltError ?? "GDELT a renvoyé trop peu d'articles pour une analyse"} : Google News a pris le relais pour cette
+            collecte. Vous pouvez relancer une collecte plus tard pour réessayer GDELT.
           </Notice>
         )}
 
@@ -65,7 +87,7 @@ export default function CollecterPage() {
                 <th scope="col">Nom</th>
                 <th scope="col">Type</th>
                 <th scope="col">Adresse</th>
-                {lastCollect && <th scope="col">Documents lus</th>}
+                {lastCollect && <th scope="col">Documents gardés</th>}
               </tr>
             </thead>
             <tbody>
@@ -74,13 +96,24 @@ export default function CollecterPage() {
                   <td>{s.name}</td>
                   <td>{s.type}</td>
                   <td style={{ wordBreak: "break-all", fontSize: 12 }}>{s.url}</td>
-                  {"documents" in s && <td>{s.documents}</td>}
+                  {"documents" in s && <td>{s.error ? "Pas de réponse" : s.read === s.documents ? s.documents : `${s.documents} sur ${s.read}`}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         ) : (
           <Notice>{lastCollect ? "Aucune source à interroger avec ces réglages." : "Aucune source à afficher."}</Notice>
+        )}
+        {lastCollect?.sources.some((s) => s.type === "media") && (
+          <span className="muted">
+            GDELT et les flux de médias : seuls les articles dont le titre ou le résumé cite vos mots-clés ou vos
+            concurrents sont gardés.
+          </span>
+        )}
+        {gdeltUsed && (
+          <span className="muted">
+            Recherche d&apos;articles : <a href="https://www.gdeltproject.org/" target="_blank" rel="noreferrer">The GDELT Project</a>.
+          </span>
         )}
         {emptySources > 0 && (
           <Notice>
@@ -96,12 +129,12 @@ export default function CollecterPage() {
       <Card id="qualite">
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <h2 className="title">Qualité des données</h2>
-          <span className="muted">Chaque rejet garde sa raison ; on peut corriger la configuration et relancer.</span>
+          <span className="muted">Toutes les collectes de ce projet, doublons enlevés.</span>
         </div>
         <KpiGrid columns={3}>
-          <KpiCard label="Taux de validité" value={`${snapshot.validity_rate} %`} size={22} color="#15803D" />
-          <KpiCard label="Doublons / filtrés" value={snapshot.rejected_count} size={22} />
-          <KpiCard label="Documents valides" value={snapshot.clean_count} size={22} />
+          <KpiCard label="Taux de validité" value={snapshot.raw_count ? `${snapshot.validity_rate} %` : "—"} size={22} color="#15803D" />
+          <KpiCard label="Doublons" value={snapshot.rejected_count} size={22} />
+          <KpiCard label="Documents valides" value={snapshot.raw_count - snapshot.rejected_count} size={22} />
         </KpiGrid>
       </Card>
     </>

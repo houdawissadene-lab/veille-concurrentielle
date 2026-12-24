@@ -2,16 +2,16 @@
 import re
 
 
-def detect_competitor(title: str, body: str, competitors: list[str]) -> str | None:
-    """Concurrent principal du document : le plus cité, le titre comptant triple.
+def detect_competitors(title: str, body: str, competitors: list[str]) -> list[str]:
+    """Tous les concurrents cités, du plus cité au moins cité (le titre compte triple).
 
-    Un document n'a qu'un seul concurrent dans le format commun. À égalité,
-    l'ordre de la liste de l'utilisateur décide.
+    À égalité, l'ordre de la liste de l'utilisateur est gardé. Le premier est le
+    concurrent principal du document.
     """
     def score(name: str) -> int:
         pattern = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)", re.IGNORECASE)
         return 3 * len(pattern.findall(title)) + len(pattern.findall(body))
 
-    scores = {name: score(name) for name in competitors if name.strip()}
-    best = max(scores, key=scores.get, default=None)
-    return best if best and scores[best] else None
+    names = {name.casefold(): name for name in reversed(competitors) if name.strip()}
+    scores = {name: score(name) for name in reversed(names.values())}
+    return sorted((n for n in scores if scores[n]), key=scores.get, reverse=True)

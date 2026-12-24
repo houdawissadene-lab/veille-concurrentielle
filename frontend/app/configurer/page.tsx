@@ -13,6 +13,7 @@ const SOCIAL_PLATFORMS = ["Reddit", "Mastodon", "Bluesky"];
 
 export default function ConfigurerPage() {
   const v = useVeille();
+  const lock = v.lockOf(3);
   const supported = v.sourcesInfo?.supported;
   // Tant que l'API ne répond pas, on n'affiche aucun avertissement.
   const typeSupported = (t: string) => !supported || supported.source_types.includes(t);
@@ -21,10 +22,12 @@ export default function ConfigurerPage() {
 
   return (
     <Card>
-      <h1>Configurer la veille</h1>
+      <h1>Configurer — {v.project}</h1>
+      <span className="muted">Ces réglages sont propres à ce projet et enregistrés automatiquement.</span>
       <Notice>
-        Avec « rss » coché, une collecte cherche vos mots-clés et vos concurrents dans Google News, en plus des sources
-        déclarées dans le projet. L&apos;objectif et le thème sont seulement affichés.
+        Avec « rss » coché, une collecte cherche vos mots-clés et vos concurrents dans GDELT et dans les flux de médias du
+        projet (data/medias.json), en plus des sources déclarées. Google News prend le relais si GDELT ne répond pas ou
+        trouve trop peu d&apos;articles. L&apos;objectif et le thème sont seulement affichés.
       </Notice>
       <label className="field">
         Objectif
@@ -40,13 +43,13 @@ export default function ConfigurerPage() {
       </label>
       <label className="field">
         Mots-clés (séparés par des virgules)
-        <input value={v.keywordsText} onChange={(e) => v.setKeywordsText(e.target.value)} />
+        <input value={v.keywordsText} placeholder="Par exemple : adidas samba, adidas" onChange={(e) => v.setKeywordsText(e.target.value)} />
       </label>
       <label className="field">
         Concurrents à repérer (séparés par des virgules, optionnel)
         <input
           value={v.competitorsText}
-          placeholder="Nike, Puma"
+          placeholder="Par exemple : Nike, Puma"
           onChange={(e) => v.setCompetitorsText(e.target.value)}
         />
       </label>
@@ -89,9 +92,13 @@ export default function ConfigurerPage() {
         <textarea rows={3} value={v.urlsInput} onChange={(e) => v.setUrlsInput(e.target.value)} />
       </label>
       <div>
-        <Link href="/collecter" className="btn-primary">
-          Aller à la collecte →
-        </Link>
+        {lock ? (
+          <span className="muted">{lock.reason}</span>
+        ) : (
+          <Link href="/collecter" className="btn-primary">
+            Aller à la collecte →
+          </Link>
+        )}
       </div>
     </Card>
   );

@@ -12,14 +12,14 @@ export default function RunHistoryTable({ runs }: { runs: RunItem[] }) {
             <th scope="col" style={{ width: "14%" }}>Durée</th>
             <th scope="col" style={{ width: "14%" }}>Statut</th>
             <th scope="col" style={{ width: "13%" }}>Enregistrés</th>
-            <th scope="col" style={{ width: "13%" }}>Rejetés</th>
+            <th scope="col" style={{ width: "13%" }}>Doublons</th>
           </tr>
         </thead>
         <tbody>
           {runs.length === 0 ? (
             <tr>
               <td colSpan={6} style={{ color: "#64748B", textAlign: "center" }}>
-                Aucune exécution lancée dans cette session. Cliquez sur « Collecter maintenant ».
+                Aucune collecte lancée pour ce projet. Cliquez sur « Collecter maintenant ».
               </td>
             </tr>
           ) : (
@@ -29,7 +29,7 @@ export default function RunHistoryTable({ runs }: { runs: RunItem[] }) {
                 <td>{r.started_at}</td>
                 <td>{r.duration}</td>
                 <td>
-                  <span className="pill-ok">{r.status}</span>
+                  {r.status === "Succès" ? <span className="pill-ok">{r.status}</span> : <strong style={{ color: "#B91C1C" }}>{r.status}</strong>}
                 </td>
                 <td>{r.saved}</td>
                 <td>{r.rejected}</td>
