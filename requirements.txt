@@ -3,7 +3,6 @@ streamlit
 pytest
 requests
 beautifulsoup4
-lxml
 pydantic
 python-dotenv
 pymongo
@@ -12,9 +11,16 @@ spacy
 
 boto3
 pypdf
+openpyxl
+fastapi
+uvicorn
+httpx
+fpdf2
+uharfbuzz
+lxml
 python-docx
 openpyxl
-
+pypdf
 pymupdf
 pytesseract
 pillow

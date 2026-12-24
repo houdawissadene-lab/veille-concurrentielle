@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+import hashlib
 from datetime import datetime
 from typing import Any
 from src.common.models  import RawIngestionItem
@@ -26,6 +27,7 @@ class IntegratedRecord:
     price: float | None
     currency: str | None
     extra: dict[str, Any] = field(default_factory=dict)
+    competitors: list[str] = field(default_factory=list)  # tous les concurrents cités
 
 
 def integrate_item(
@@ -41,8 +43,11 @@ def integrate_item(
     if not competitor and "competitor" in item.raw_payload.extra:
         competitor = str(item.raw_payload.extra["competitor"])
 
-    # identifiant stable : il dépend du contenu, pas de la position dans le fichier
-    record_id = f"{item.watch_id}_{content_hash[:16]}"
+    # Identifiant stable : rejouer le même contenu pour le même projet ne crée
+    # pas un nouvel enregistrement simplement parce que son ordre a changé.
+    identity = f"{item.watch_id}|{content_hash}"
+    stable_suffix = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+    record_id = f"{item.watch_id}_{stable_suffix}"
 
     return IntegratedRecord(
         record_id=record_id,
@@ -63,4 +68,5 @@ def integrate_item(
         price=item.raw_payload.price,
         currency=item.raw_payload.currency,
         extra=item.raw_payload.extra,
+        competitors=[competitor] if competitor else [],
     )

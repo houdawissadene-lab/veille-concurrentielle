@@ -1,0 +1,137 @@
+{
+  "name": "Véhicules électriques Maroc",
+  "description": "Marché, concurrents, technologie, recharge, innovation, clients et réglementation, en français, anglais et arabe.",
+  "goal": "Trouver les segments les plus prometteurs du véhicule électrique au Maroc",
+  "theme": "Tendances du marché",
+  "keywords": ["voiture électrique", "voitures électriques", "véhicules électriques", "mobilité électrique", "bornes de recharge", "electric vehicle", "electric vehicles", "السيارات الكهربائية"],
+  "competitors": ["BYD", "Dacia", "Renault", "Tesla", "Hyundai", "Kia", "Volkswagen", "Geely", "Leapmotor"],
+  "source_types": ["rss"],
+  "period_days": 90,
+  "geography": {
+    "fr": ["Maroc"],
+    "en": ["Morocco"],
+    "ar": ["المغرب"]
+  },
+  "domains": [
+    {
+      "name": "Marché",
+      "terms": {
+        "fr": ["ventes voitures électriques", "mobilité électrique", "marché automobile", "voitures électriques"],
+        "en": ["electric vehicles", "EV market", "electric cars"],
+        "ar": ["السيارات الكهربائية", "سوق السيارات"]
+      },
+      "section": "marche"
+    },
+    {
+      "name": "Concurrents",
+      "terms": {
+        "fr": ["BYD", "Tesla", "Dacia Spring", "Renault 5", "Kia EV3", "Hyundai", "Volkswagen", "Geely", "Leapmotor"],
+        "en": ["BYD", "Tesla", "Dacia Spring", "Renault", "Kia", "Hyundai", "Volkswagen", "Geely", "Leapmotor"]
+      },
+      "context": {
+        "fr": ["électrique", "électriques"],
+        "en": ["electric", "EV"]
+      },
+      "section": "concurrents"
+    },
+    {
+      "name": "Technologie",
+      "terms": {
+        "fr": ["batterie LFP", "batteries LFP", "batterie lithium-ion", "batterie solide", "recyclage des batteries"],
+        "en": ["LFP battery", "lithium-ion battery", "solid-state battery", "battery recycling", "battery efficiency"],
+        "ar": ["بطاريات السيارات"]
+      },
+      "context": {
+        "fr": ["voiture", "véhicule", "automobile"],
+        "en": ["electric vehicle", "EV", "car"]
+      },
+      "use_geography": false,
+      "use_arxiv": true,
+      "section": "technologie"
+    },
+    {
+      "name": "Recharge",
+      "terms": {
+        "fr": ["bornes de recharge", "borne de recharge", "recharge rapide", "réseau de recharge"],
+        "en": ["charging infrastructure", "fast charging", "charging network", "charging stations"],
+        "ar": ["محطات الشحن", "شحن السيارات الكهربائية"]
+      },
+      "section": "technologie"
+    },
+    {
+      "name": "Innovation",
+      "terms": {
+        "fr": ["brevet batterie", "innovation batterie", "logiciel embarqué", "gigafactory"],
+        "en": ["EV patent", "battery innovation", "electric mobility R&D", "vehicle software", "gigafactory"]
+      },
+      "context": {
+        "fr": ["électrique", "batterie", "batteries"],
+        "en": ["electric", "EV", "battery"]
+      },
+      "section": "technologie"
+    },
+    {
+      "name": "Clients",
+      "terms": {
+        "fr": ["autonomie", "prix", "coût total de possession", "satisfaction"],
+        "en": ["customer satisfaction", "total cost of ownership", "range anxiety", "EV price"]
+      },
+      "context": {
+        "fr": ["voiture électrique", "voitures électriques", "véhicule électrique"],
+        "en": ["electric vehicle", "electric car", "EV"]
+      },
+      "section": "clients"
+    },
+    {
+      "name": "Réglementation",
+      "terms": {
+        "fr": ["réglementation", "droits de douane", "droit d'importation", "TVA", "subvention", "loi de finances"],
+        "en": ["incentives", "import duties", "tariffs", "emissions policy", "regulation"]
+      },
+      "context": {
+        "fr": ["voiture électrique", "voitures électriques", "véhicules électriques"],
+        "en": ["electric vehicle", "electric vehicles", "EV"]
+      },
+      "section": "reglementation"
+    }
+  ],
+  "country": "MA",
+  "report": {
+    "features": [
+      {
+        "label": "Autonomie",
+        "metric": "autonomie",
+        "unit": "km",
+        "price_ratio": true,
+        "not_comparable": "urbaine"
+      },
+      {
+        "label": "Batterie",
+        "metric": "batterie",
+        "unit": "kWh"
+      },
+      {
+        "label": "Recharge rapide",
+        "metric": "recharge",
+        "unit": "kW"
+      }
+    ],
+    "sales_metric": "Immatriculations",
+    "customer_topics": [
+      {
+        "name": "Batterie",
+        "words": ["batter", "بطاري"]
+      },
+      {
+        "name": "Recharge",
+        "words": ["recharg", "borne", "charging", "charger", "شحن"]
+      },
+      {
+        "name": "Autonomie",
+        "words": ["autonomie", "range", "km"]
+      }
+    ],
+    "missing_data": ["Évolution des ventes électriques par segment (citadine, SUV…) : aucune source trouvée. À demander à l'AIVAM.", "Logiciels embarqués : aucun fait sourcé pour l'instant."],
+    "limits": ["Les estimations du nombre de bornes se contredisent d'une source à l'autre.", "Les immatriculations par marque comptent toutes les motorisations, pas seulement l'électrique."]
+  }
+}

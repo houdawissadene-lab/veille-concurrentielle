@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 
-from airflow import DAG
-from airflow.operators.bash import BashOperator
+from airflow.providers.standard.operators.bash import BashOperator
+from airflow.sdk import DAG
 
 with DAG("veille_concurrentielle", start_date=datetime(2026, 12, 1),
          schedule="@daily", catchup=False,
