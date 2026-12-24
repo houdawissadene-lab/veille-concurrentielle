@@ -129,7 +129,7 @@ def test_sources_listees_et_reglages_pris_en_charge(client):
 def test_collect_transmet_les_reglages_et_signale_les_ignores(client, monkeypatch):
     calls = []
 
-    def fake_run(keywords, sources, competitors, watch_id):
+    def fake_run(keywords, sources, competitors, watch_id, country):
         calls.append((sources, competitors))
         return [{"name": s.name, "type": s.type, "url": s.url, "documents": 0, "saved": 0} for s in sources]
 

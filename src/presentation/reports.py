@@ -9,9 +9,11 @@ import logging
 import re
 import unicodedata
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any, Iterable
 
 from fpdf import FPDF
+from fpdf.errors import FPDFException
 
 # Classements techniques du traitement, sans intérêt pour un lecteur.
 TECHNICAL_TOPICS = ("Matched Keywords", "Uncategorized")
@@ -20,9 +22,16 @@ logger = logging.getLogger(__name__)
 
 CSV_FIELDS = ["title", "source", "url", "published", "keywords", "content"]
 
-# Les polices intégrées de fpdf2 sont en latin-1 : on remplace les caractères hors table.
+# Liberation Sans pour le latin, DejaVu Sans pour l'arabe.
+FONTS_DIR = Path(__file__).parent / "polices"
+FONT_FILES = {"": "LiberationSans-Regular.ttf", "B": "LiberationSans-Bold.ttf", "I": "LiberationSans-Italic.ttf"}
+
+# Sans ces polices, il reste celles de fpdf2, en latin-1 : on remplace les caractères hors table.
 _REPLACEMENTS = {"« ": "\"", " »": "\"", "—": "-", "–": "-", "’": "'", "‘": "'", "“": '"', "”": '"', "…": "...",
                  "→": "->", "«": '"', "»": '"', "\u00a0": " ", "\u202f": " "}
+
+
+_ARABIC = re.compile(r"[\u0600-\u06ff](?:[^a-zA-ZÀ-ÿ\n]*[\u0600-\u06ff])*")
 
 
 def report_filename(project: str, day: date | None = None) -> str:
@@ -59,7 +68,8 @@ def documents_to_csv(documents: Iterable[dict[str, Any]]) -> str:
 
 
 def _latin1(text: Any) -> str:
-    text = str(text)
+    # Les polices intégrées n'ont pas l'arabe : mieux vaut le dire qu'écrire « ???? ».
+    text = _ARABIC.sub("[texte en arabe]", str(text))
     for src, dst in _REPLACEMENTS.items():
         text = text.replace(src, dst)
     return text.encode("latin-1", "replace").decode("latin-1")
@@ -121,14 +131,14 @@ class _Charts:
             self.cell(9, 4, _fmt(ymax * frac), align="R")
         if y_title:
             self.set_xy(self.l_margin, top - 5)
-            self.cell(0, 4, _latin1(y_title))
+            self.cell(0, 4, self.clean(y_title))
 
         step = max(1, -(-len(labels) // 8))  # au plus ~8 étiquettes lisibles
         for i, label in enumerate(labels):
             last_i = len(labels) - 1
             if i == last_i or (i % step == 0 and last_i - i >= step * 0.7):
                 self.set_xy(x_at(i) - 10, top + height + 1)
-                self.cell(20, 4, _latin1(label), align="C")
+                self.cell(20, 4, self.clean(label), align="C")
 
         for idx, (name, values) in enumerate(series.items()):
             color, dash = _SERIES[idx % len(_SERIES)]
@@ -154,7 +164,7 @@ class _Charts:
             self.line(x, legend_y + 2, x + 8, legend_y + 2)
             self.set_dash_pattern()
             self.set_xy(x + 9, legend_y)
-            label = _latin1(name)
+            label = self.clean(name)
             self.cell(self.get_string_width(label) + 2, 4, label)
             x += self.get_string_width(label) + 16
         self.set_line_width(0.2)
@@ -179,12 +189,12 @@ class _Charts:
         for label, value in sorted(items, key=lambda kv: -kv[1]):
             self.set_text_color(31, 27, 46)
             self.set_xy(self.l_margin, y)
-            self.cell(label_w - 2, bar_h, _latin1(label), align="R")
+            self.cell(label_w - 2, bar_h, self.clean(label), align="R")
             self.set_fill_color(*_SERIES[0][0])
             self.rect(left, y, max(width * value / vmax, 0.5), bar_h, style="F")
             self.set_xy(left + width * value / vmax + 1.5, y)
             self.set_text_color(*_INK)
-            self.cell(22, bar_h, _latin1(f"{_fmt(value)} {unit}".strip()))
+            self.cell(22, bar_h, self.clean(f"{_fmt(value)} {unit}".strip()))
             y += bar_h + gap
         self.set_text_color(31, 27, 46)
         self.set_xy(self.l_margin, y + 2)
@@ -196,11 +206,36 @@ class _Report(_Charts, FPDF):
         self.project = project
         self.set_auto_page_break(auto=True, margin=15)
         self.set_margins(15, 15, 15)
+        self.known_characters = self._load_fonts()
+
+    def _load_fonts(self) -> set[int]:
+        """Charge les polices qui écrivent l'arabe ; renvoie les caractères connus, ou rien si c'est impossible."""
+        try:
+            self.set_text_shaping(True)  # lie les lettres arabes et les écrit de droite à gauche
+        except FPDFException:
+            logger.warning("Module uharfbuzz absent : l'arabe ne sera pas écrit dans le PDF")
+            return set()
+        for style, file in FONT_FILES.items():
+            self.add_font("Liberation", style, FONTS_DIR / file)
+        self.add_font("DejaVu", "", FONTS_DIR / "DejaVuSans.ttf")
+        self.set_fallback_fonts(["DejaVu"], exact_match=False)
+        return {code for font in self.fonts.values() for code in font.cmap}
+
+    def set_font(self, family=None, style="", size=0):
+        super().set_font("Liberation" if family == "Helvetica" and self.known_characters else family, style, size)
+
+    def clean(self, text: Any) -> str:
+        """Texte que les polices chargées savent écrire."""
+        if not self.known_characters:
+            return _latin1(text)
+        # Marque invisible « gauche à droite » : la ponctuation et les dates voisines restent à leur place.
+        text = _ARABIC.sub("\u200e\\g<0>\u200e", str(text))
+        return "".join(c if ord(c) in self.known_characters or c == "\n" else "?" for c in text)
 
     def header(self):
         self.set_font("Helvetica", "B", 9)
         self.set_text_color(91, 63, 214)
-        self.cell(0, 6, _latin1(f"Radar Marché - {self.project}"), new_x="LMARGIN", new_y="NEXT")
+        self.cell(0, 6, self.clean(f"Radar Marché - {self.project}"), new_x="LMARGIN", new_y="NEXT")
         self.set_text_color(31, 27, 46)
         self.ln(2)
 
@@ -212,28 +247,28 @@ class _Report(_Charts, FPDF):
 
     def h1(self, text: str):
         self.set_font("Helvetica", "B", 18)
-        self.multi_cell(0, 9, _latin1(text), new_x="LMARGIN", new_y="NEXT")
+        self.multi_cell(0, 9, self.clean(text), new_x="LMARGIN", new_y="NEXT")
 
     def h2(self, text: str):
         self.ln(4)
         self.set_font("Helvetica", "B", 13)
-        self.multi_cell(0, 7, _latin1(text), new_x="LMARGIN", new_y="NEXT")
+        self.multi_cell(0, 7, self.clean(text), new_x="LMARGIN", new_y="NEXT")
         self.ln(1)
 
     def para(self, text: str, size: int = 10, style: str = ""):
         self.set_font("Helvetica", style, size)
-        self.multi_cell(0, 5, _latin1(text), new_x="LMARGIN", new_y="NEXT")
+        self.multi_cell(0, 5, self.clean(text), new_x="LMARGIN", new_y="NEXT")
 
     def table(self, headers: list[str], rows: list[list[Any]], widths: list[int]):
         self.set_font("Helvetica", "B", 9)
         self.set_fill_color(251, 250, 247)
         for h, w in zip(headers, widths):
-            self.cell(w, 7, _latin1(h), border=1, fill=True)
+            self.cell(w, 7, self.clean(h), border=1, fill=True)
         self.ln()
         self.set_font("Helvetica", "", 9)
         for row in rows:
             for value, w in zip(row, widths):
-                text = _latin1(value)
+                text = self.clean(value)
                 while text and self.get_string_width(text) > w - 2:
                     text = text[:-4] + "..."
                 self.cell(w, 6, text, border=1)

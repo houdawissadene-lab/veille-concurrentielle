@@ -1,0 +1,259 @@
+{
+  "criteria": [
+    {
+      "id": "demande",
+      "name": "Demande",
+      "weight": 25,
+      "help": "5 : demande déjà visible"
+    },
+    {
+      "id": "prix",
+      "name": "Accessibilité du prix",
+      "weight": 25,
+      "help": "5 : très abordable"
+    },
+    {
+      "id": "usage",
+      "name": "Autonomie et recharge",
+      "weight": 20,
+      "help": "5 : usage sans contrainte"
+    },
+    {
+      "id": "concurrence",
+      "name": "Place à prendre",
+      "weight": 15,
+      "help": "5 : peu de concurrents"
+    },
+    {
+      "id": "risque",
+      "name": "Risque maîtrisé",
+      "weight": 15,
+      "help": "5 : risque faible"
+    }
+  ],
+  "segments": [
+    {
+      "name": "Citadines pour flottes et VTC",
+      "scores": {
+        "demande": 4,
+        "prix": 4,
+        "usage": 4,
+        "concurrence": 3,
+        "risque": 3
+      },
+      "reason": "Une première commande de 210 voitures montre une demande réelle. Une flotte roule beaucoup, donc l'économie d'énergie compte plus, et elle peut recharger à un point fixe (hypothèse à vérifier).",
+      "facts": [
+        "Flottes VTC|Commande de citadines électriques",
+        "Leapmotor T03|Prix de départ",
+        "Leapmotor T03|Autonomie annoncée",
+        "Maroc|Économie d'énergie maximale annoncée"
+      ]
+    },
+    {
+      "name": "Recharge rapide et services",
+      "scores": {
+        "demande": 4,
+        "prix": 2,
+        "usage": 5,
+        "concurrence": 4,
+        "risque": 2
+      },
+      "reason": "Le manque de bornes rapides est le premier frein cité. L'investissement est lourd et le cadre de vente d'électricité n'est pas clair.",
+      "facts": [
+        "Maroc|Bornes rapides publiques (50 kW et plus)",
+        "Maroc|Besoin estimé en bornes rapides",
+        "Maroc|Coût minimal d'une borne rapide",
+        "Recharge|Vente d'électricité sur autoroute"
+      ]
+    },
+    {
+      "name": "Citadines pour particuliers en ville",
+      "scores": {
+        "demande": 3,
+        "prix": 4,
+        "usage": 3,
+        "concurrence": 2,
+        "risque": 3
+      },
+      "reason": "C'est l'offre la moins chère du marché, avec une autonomie suffisante en ville. La concurrence est déjà vive et la recharge reste difficile sans place privée.",
+      "facts": [
+        "Geely EX2|Prix de départ",
+        "Dacia Spring|Prix de départ",
+        "Renault 5 E-Tech|Prix de départ",
+        "Dacia Spring|Autonomie WLTP mixte",
+        "Maroc|Principal frein à l'achat"
+      ]
+    },
+    {
+      "name": "SUV compacts",
+      "scores": {
+        "demande": 3,
+        "prix": 2,
+        "usage": 4,
+        "concurrence": 2,
+        "risque": 3
+      },
+      "reason": "L'autonomie permet les longs trajets, mais le prix dépasse 350 000 dirhams et les hybrides rechargeables progressent plus vite.",
+      "facts": [
+        "BYD Atto 3 Evo|Prix de départ",
+        "Kia EV3|Prix de départ",
+        "Kia EV3|Autonomie WLTP mixte maximale",
+        "Maroc|Ventes hybrides rechargeables"
+      ]
+    },
+    {
+      "name": "Grands SUV et haut de gamme",
+      "scores": {
+        "demande": 2,
+        "prix": 1,
+        "usage": 4,
+        "concurrence": 3,
+        "risque": 3
+      },
+      "reason": "Les prix vont d'environ 500 000 à plus d'un million de dirhams : c'est un marché d'image, pas de volume.",
+      "facts": [
+        "Kia EV5|Prix de départ",
+        "Kia EV6|Prix de départ",
+        "Kia EV9|Prix de départ"
+      ]
+    }
+  ],
+  "scenario_base": {
+    "fact": "Maroc|Ventes 100 % électriques",
+    "months": 11,
+    "target": "2027",
+    "label": "ventes 100 % électriques"
+  },
+  "scenarios": [
+    {
+      "name": "Prudent",
+      "growth": 20,
+      "assumptions": "Le réseau de recharge progresse peu et les acheteurs préfèrent l'hybride rechargeable."
+    },
+    {
+      "name": "Central",
+      "growth": 60,
+      "assumptions": "La croissance de 2026 continue au même rythme."
+    },
+    {
+      "name": "Favorable",
+      "growth": 100,
+      "assumptions": "Les bornes rapides se multiplient, le cadre de vente d'électricité est clarifié et les flottes s'équipent."
+    }
+  ],
+  "recommendations": [
+    {
+      "priority": 1,
+      "action": "Cibler d'abord les flottes et les VTC des grandes villes avec une citadine à environ 200 000 dirhams.",
+      "horizon": "0 à 6 mois",
+      "indicator": "Nombre de voitures commandées par des flottes",
+      "facts": [
+        "Flottes VTC|Commande de citadines électriques",
+        "Leapmotor T03|Prix de départ"
+      ]
+    },
+    {
+      "priority": 2,
+      "action": "Vendre la voiture avec une solution de recharge à domicile ou au dépôt.",
+      "horizon": "0 à 12 mois",
+      "indicator": "Part des ventes avec une borne",
+      "facts": [
+        "Maroc|Principal frein à l'achat",
+        "Maroc|Bornes rapides publiques (50 kW et plus)"
+      ]
+    },
+    {
+      "priority": 3,
+      "action": "Chercher un partenaire pour des bornes rapides, avec un essai avant tout investissement large.",
+      "horizon": "6 à 18 mois",
+      "indicator": "Taux d'utilisation des bornes d'essai",
+      "facts": [
+        "Maroc|Besoin estimé en bornes rapides",
+        "Recharge|Vente d'électricité sur autoroute"
+      ]
+    },
+    {
+      "priority": 4,
+      "action": "Suivre chaque mois les prix des citadines et la part des marques chinoises.",
+      "horizon": "En continu",
+      "indicator": "Écart de prix avec le modèle le moins cher",
+      "facts": [
+        "Geely EX2|Prix de départ",
+        "Marques chinoises|Part de marché"
+      ]
+    }
+  ],
+  "decisions": [
+    "Choisir le segment à servir en premier : flottes et VTC, ou particuliers en ville.",
+    "Décider si la recharge fait partie de l'offre ou si elle est confiée à un partenaire.",
+    "Fixer le prix maximal acceptable pour une citadine face aux modèles proposés à environ 200 000 dirhams."
+  ],
+  "risks": [
+    {
+      "name": "Manque de bornes rapides",
+      "type": "Infrastructure",
+      "likelihood": 4,
+      "impact": 4,
+      "mitigation": "Commencer par les flottes qui rechargent à un point fixe.",
+      "facts": [
+        "Maroc|Bornes rapides publiques (50 kW et plus)",
+        "Recharge|Réseau concentré dans quelques villes"
+      ]
+    },
+    {
+      "name": "Cadre public incomplet",
+      "type": "Réglementation",
+      "likelihood": 4,
+      "impact": 3,
+      "mitigation": "Suivre la loi de finances et les textes sur la vente d'électricité.",
+      "facts": [
+        "Réglementation|Absence de cadre d'efficacité énergétique",
+        "Recharge|Vente d'électricité sur autoroute"
+      ]
+    },
+    {
+      "name": "Baisse des prix par les marques chinoises",
+      "type": "Concurrence",
+      "likelihood": 4,
+      "impact": 3,
+      "mitigation": "Surveiller les prix chaque mois et se distinguer par le service.",
+      "facts": [
+        "Marques chinoises|Part de marché",
+        "Geely EX2|Prix de départ"
+      ]
+    },
+    {
+      "name": "Préférence pour l'hybride rechargeable",
+      "type": "Concurrence",
+      "likelihood": 4,
+      "impact": 4,
+      "mitigation": "Viser les usages où l'électrique est nettement moins cher à l'usage.",
+      "facts": [
+        "Maroc|Ventes hybrides rechargeables",
+        "Maroc|Ventes 100 % électriques"
+      ]
+    },
+    {
+      "name": "Règle « Made in Europe »",
+      "type": "Approvisionnement",
+      "likelihood": 3,
+      "impact": 3,
+      "mitigation": "Suivre la négociation et l'effet sur les usines marocaines.",
+      "facts": [
+        "Union européenne|Projet « Made in Europe »"
+      ]
+    },
+    {
+      "name": "Hausse du prix des batteries",
+      "type": "Approvisionnement",
+      "likelihood": 2,
+      "impact": 3,
+      "mitigation": "Privilégier les modèles à batterie LFP.",
+      "facts": [
+        "Monde|Prix moyen d'un pack pour voiture électrique",
+        "Monde|Prix moyen d'un pack LFP"
+      ]
+    }
+  ],
+  "reviewed": false
+}

@@ -19,6 +19,9 @@ export type RunItem = {
   competitors?: string[];
   saved: number;
   rejected: number;
+  /** Le journal des recherches existe (absent des collectes les plus anciennes). */
+  logged?: boolean;
+  replay_of?: string;
 };
 
 export type Snapshot = {
@@ -34,6 +37,16 @@ export type Snapshot = {
 
 // ── Projets (GET /api/projects) : réglages, historique et documents séparés ──
 
+export const LANGUAGES = ["fr", "en", "ar"] as const;
+export type Language = (typeof LANGUAGES)[number];
+export type Terms = Partial<Record<Language, string[]>>;
+
+/** Partie du rapport où sortent les articles d'un domaine ; vide : déduite du nom. */
+export type DomainSection = "" | "marche" | "concurrents" | "technologie" | "clients" | "reglementation";
+
+/** Domaine de veille : un des mots, croisé avec un mot du contexte et le pays. */
+export type SearchDomain = { name: string; terms: Terms; context: Terms; use_geography: boolean; use_arxiv: boolean; section: DomainSection };
+
 export type ProjectSettings = {
   goal: string;
   theme: string;
@@ -43,6 +56,11 @@ export type ProjectSettings = {
   custom_url_type: "html" | "rss";
   urls: string[];
   social_platforms: string[];
+  domains: SearchDomain[];
+  geography: Terms;
+  period_days: number;
+  /** Édition de Google News, en deux lettres. */
+  country: string;
 };
 
 export type ProjectBody = ProjectSettings & { name: string };
@@ -170,6 +188,43 @@ export type Dashboard = {
   insights: Insights;
 };
 
+// ── Modèles, journal des recherches et faits sourcés ──
+
+export type ProjectTemplate = { id: string; name: string; description: string; domains: string[] };
+
+export type ChangedDoc = { title: string; url: string; published: string };
+
+export type RunLogData = RunItem & {
+  queries: {
+    name: string; type: string; url: string; domain: string; language: string; query: string;
+    read: number; documents: number; saved: number; error: string;
+  }[];
+  /** Différences avec la collecte précédente des mêmes recherches ; null si rien n'est comparable. */
+  changes: {
+    previous_id: string; previous_started_at: string;
+    /** Recherches qui ont répondu les deux fois, sur le total. */
+    compared_queries: number; total_queries: number;
+    new_count: number; gone_count: number; same_count: number;
+    new: ChangedDoc[]; gone: ChangedDoc[];
+  } | null;
+};
+
+export type FactBody = {
+  category: string; subject: string; metric: string;
+  /** Un nombre si une unité est donnée, sinon un texte. */
+  value: string;
+  unit: string; segment: string; period: string;
+  source_name: string; source_url: string; source_date: string | null; collected_on: string;
+  confidence: string; verified: boolean; note: string;
+  /** Repris dans le résumé et le tableau de bord du rapport. */
+  key_indicator: boolean; definition: string;
+};
+
+export type Fact = FactBody & { id: string };
+
+/** Catégories et niveaux de confiance : identifiant → libellé. */
+export type FactsData = { facts: Fact[]; categories: Record<string, string>; confidences: Record<string, string> };
+
 // ── Alertes (GET /api/alerts) ──
 
 export type AlertLevel = "baisse" | "variation" | "opportunite";
@@ -193,4 +248,110 @@ export type AlertsResponse = {
   current_week: string;
   levels: AlertLevel[];
   alerts: AlertItem[];
+};
+
+// ── Opportunités (GET/PUT /api/analysis) ──
+
+export type Criterion = { id: string; name: string; weight: number; help: string };
+export type Segment = { name: string; scores: Record<string, number>; reason: string; facts: string[] };
+export type Scenario = { name: string; growth: number; assumptions: string };
+export type Recommendation = { priority: number; action: string; horizon: string; indicator: string; facts: string[] };
+export type Risk = { name: string; type: string; likelihood: number; impact: number; mitigation: string; facts: string[] };
+
+/** `facts` : faits qui justifient un choix, sous la forme « sujet|mesure ». */
+export type Analysis = {
+  criteria: Criterion[];
+  segments: Segment[];
+  scenario_base: { fact: string; months: number; target: string; label: string } | null;
+  scenarios: Scenario[];
+  recommendations: Recommendation[];
+  decisions: string[];
+  risks: Risk[];
+  reviewed: boolean;
+};
+
+export type AnalysisData = {
+  analysis: Analysis;
+  ranking: { name: string; total: number }[];
+  scenarios: {
+    fact: Fact;
+    yearly: number;
+    target: string;
+    label: string;
+    months: number;
+    scenarios: (Scenario & { volume: number })[];
+  } | null;
+};
+
+// ── Réglages du rapport (GET/PUT /api/report-settings) ──
+
+export type ReportFeature = { label: string; metric: string; unit: string; price_ratio: boolean; not_comparable: string };
+
+export type ReportSettings = {
+  features: ReportFeature[];
+  sales_metric: string;
+  customer_topics: { name: string; words: string[] }[];
+  missing_data: string[];
+  limits: string[];
+};
+
+// ── Rapport en 10 parties (GET /api/report) ──
+
+export type ReportCell = string | { text: string; url: string };
+export type ReportBlock =
+  | { type: "text" | "missing" | "subtitle"; text: string }
+  | { type: "list"; items: string[] }
+  | { type: "table"; headers: string[]; rows: ReportCell[][]; widths: number[] }
+  | { type: "bars"; title: string; unit: string; items: [string, number][] }
+  | { type: "lines"; title: string; labels: string[]; series: Record<string, number[]> };
+
+export type Report = {
+  title: string;
+  goal: string;
+  generated_at: string;
+  sections: { number: number; title: string; blocks: ReportBlock[] }[];
+};
+
+// ── Agents IA (GET /api/agents) ──
+
+export type AgentJob = {
+  agent: "recherche" | "rapport";
+  state: "en cours" | "terminé" | "arrêté" | "échec";
+  steps: string[];
+  error: string;
+  seconds: number;
+};
+
+export type SearchPlan = {
+  /** Vide : règles fixes, sans modèle. */
+  model: string;
+  generated_at: string;
+  domains: SearchDomain[];
+  geography: Terms;
+  notes: string[];
+  results: {
+    domain: string;
+    language: Language;
+    /** Rang de l'essai gardé dans `tries`. */
+    kept: number;
+    verdict: string;
+    tries: { query: string; read: number; relevant: number; examples: string[]; change: string; error: string }[];
+  }[];
+};
+
+export type AgentReport = {
+  model: string;
+  generated_at: string;
+  reviewed: boolean;
+  statements: { id: string; part: number; text: string; refs: string[]; sources: { text: string; url: string }[] }[];
+  rejected: { part: number; text: string; reason: string }[];
+};
+
+export type AgentsData = {
+  /** Modèles installés ; null si Ollama ne répond pas. */
+  models: string[] | null;
+  job: AgentJob | null;
+  search: SearchPlan | null;
+  report: AgentReport | null;
+  evidence_count: number;
 };

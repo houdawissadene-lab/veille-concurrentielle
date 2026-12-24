@@ -52,6 +52,8 @@ def enrich_and_bundle(
         "primary_topic": classification.primary_topic,
         "topic_scores": classification.topic_scores,
         "keywords_found": keywords_found,
+        "domains": record.extra.get("domains", []),
+        "language": record.extra.get("language", ""),
         "extracted_prices": extracted_prices,
         "entities": extract_entities(record.full_text),
         "price": record.price,

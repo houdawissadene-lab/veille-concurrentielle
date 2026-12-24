@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import Card from "@/components/Card";
-import { ApiError } from "@/lib/api";
+import { ApiError, getTemplates } from "@/lib/api";
 import { STEPS, stepLock } from "@/lib/steps";
+import type { ProjectTemplate } from "@/lib/types";
 import { useVeille, type Project } from "@/lib/veille-context";
 
 function errorText(e: unknown): string {
@@ -32,6 +33,7 @@ export default function ProjetsPage() {
           ))}
         </div>
       </Card>
+      <Templates />
       <NewProject />
     </>
   );
@@ -136,6 +138,53 @@ function ProjectRow({ project: p }: { project: Project }) {
         )
       )}
     </section>
+  );
+}
+
+/** Projets prêts à l'emploi : recherches par domaine et premiers faits sourcés. */
+function Templates() {
+  const { projects, createFromTemplate } = useVeille();
+  const router = useRouter();
+  const [templates, setTemplates] = useState<ProjectTemplate[]>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    getTemplates().then(setTemplates, () => setTemplates([]));
+  }, []);
+  const available = templates.filter((t) => !projects.some((p) => p.name.toLowerCase() === t.name.toLowerCase()));
+  if (!available.length) return null;
+
+  return (
+    <Card>
+      <h2 className="title">Partir d&apos;un modèle</h2>
+      {error && <div className="error-banner" role="alert">{error}</div>}
+      {available.map((t) => (
+        <section key={t.id} className="project" aria-label={t.name}>
+          <h3 style={{ margin: 0, fontSize: 16 }}>{t.name}</h3>
+          <span className="muted">{t.description}</span>
+          <div>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError("");
+                try {
+                  await createFromTemplate(t.id);
+                  router.push("/configurer");
+                } catch (e) {
+                  setError(errorText(e));
+                  setBusy(false);
+                }
+              }}
+            >
+              Créer ce projet
+            </button>
+          </div>
+        </section>
+      ))}
+    </Card>
   );
 }
 

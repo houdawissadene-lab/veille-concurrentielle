@@ -14,7 +14,6 @@ GDELT_LANGUAGES = "(sourcelang:french OR sourcelang:english)"
 GDELT_MIN_LETTERS = 3  # GDELT refuse toute la recherche si un mot est plus court (« AI »)
 
 GOOGLE_NEWS = "https://news.google.com/rss/search"
-NEWS_REGION = {"hl": "fr", "gl": "MA", "ceid": "MA:fr"}
 NEWS_PERIOD = "when:90d"  # assez récent pour les tendances par semaine
 MASTODON_INSTANCE = "https://mastodon.social"
 MAX_QUERIES = 10  # par type de source, pour ne pas surcharger les sites
@@ -32,12 +31,15 @@ def is_web_url(url: str) -> bool:
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
 
-def google_news_source(query: str, label: str) -> Source:
-    params = urlencode({"q": f"{query} {NEWS_PERIOD}", **NEWS_REGION})
+def google_news_source(query: str, label: str, country: str = "MA") -> Source:
+    params = urlencode({"q": f"{query} {NEWS_PERIOD}", "hl": "fr", "gl": country, "ceid": f"{country}:fr"})
     return Source(name=f"Google News : {label}", url=f"{GOOGLE_NEWS}?{params}", type="rss")
 
 
 def is_gdelt_term(term: str) -> bool:
+    """GDELT refuse les mots trop courts ; les termes en arabe passent par les recherches par domaine."""
+    if re.search(r"[\u0600-\u06ff]", term):
+        return False
     return all(len(word) >= GDELT_MIN_LETTERS for word in re.findall(r"\w+", term)) and bool(re.search(r"\w", term))
 
 
@@ -57,11 +59,11 @@ def gdelt_sources(keywords: list[str], competitors: list[str]) -> list[Source]:
     return sources
 
 
-def news_sources(keywords: list[str], competitors: list[str]) -> list[Source]:
+def news_sources(keywords: list[str], competitors: list[str], country: str = "MA") -> list[Source]:
     """Google News, en secours de GDELT : une recherche par concurrent (croisé avec les mots-clés), puis une par mot-clé."""
     any_keyword = " OR ".join(f'"{k}"' for k in keywords)
-    sources = [google_news_source(f'"{c}" ({any_keyword})', c) for c in competitors]
-    sources += [google_news_source(f'"{k}"', k) for k in keywords]
+    sources = [google_news_source(f'"{c}" ({any_keyword})', c, country) for c in competitors]
+    sources += [google_news_source(f'"{k}"', k, country) for k in keywords]
     return sources[:MAX_QUERIES]
 
 

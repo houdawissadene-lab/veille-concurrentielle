@@ -15,7 +15,7 @@ from src.intelligence.analyzer import keyword_trends
 from src.intelligence.demo_data import make_demo_bundles
 from src.intelligence.insights import detailed_insights, detailed_swot
 from src.intelligence.report import analyze_processed_bundles
-from src.presentation.projects import DEFAULT_ID, ProjectNotFound, get_project, list_projects
+from src.presentation.projects import DEFAULT_ID, ProjectNotFound, get_project, list_projects, public
 from src.processing.cleaner import find_keywords
 from src.processing.competitors import detect_competitors
 from src.storage.database import Storage
@@ -53,7 +53,7 @@ def load_bundles(storage: Storage | None = None, project_id: str = DEFAULT_ID) -
 
 
 def apply_settings(bundles: list[dict[str, Any]], project: dict[str, Any]) -> list[dict[str, Any]]:
-    """Garde les documents qui citent un mot-clé ou un concurrent actuel du projet.
+    """Garde les documents qui citent un mot-clé ou un concurrent actuel, ou trouvés pour un domaine actuel.
 
     Les mots-clés et les concurrents enregistrés datent de la collecte ; s'ils ont changé
     depuis, on les recherche de nouveau dans le texte. Rien n'est modifié dans le stockage.
@@ -62,6 +62,7 @@ def apply_settings(bundles: list[dict[str, Any]], project: dict[str, Any]) -> li
     keywords, competitors = project["keywords"], project["competitors"]
     if not keywords and not competitors:
         return bundles
+    domains = {d["name"] for d in project.get("domains", [])}
     own_pages = {urlparse(u).netloc for u in project["urls"]}
     kept = []
     for bundle in bundles:
@@ -69,7 +70,7 @@ def apply_settings(bundles: list[dict[str, Any]], project: dict[str, Any]) -> li
         cited_keywords = find_keywords(doc["clean_text"], keywords)
         # clean_text commence par le titre : on l'enlève pour ne pas le compter deux fois.
         cited = detect_competitors(doc["title"], doc["clean_text"].removeprefix(doc["title"]), competitors)
-        if cited_keywords or cited or doc["source_name"] in own_pages:
+        if cited_keywords or cited or domains & set(doc.get("domains", [])) or doc["source_name"] in own_pages:
             main = cited[0] if cited else None
             kept.append({**bundle, "competitor": main, "document_record": {
                 **doc, "keywords_found": cited_keywords, "competitor": main, "competitors": cited}})
@@ -92,7 +93,7 @@ def _without_repeats(bundles: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def projects_with_counts() -> list[dict[str, Any]]:
     """Projets et nombre de documents de chacun, pour l'écran Projets."""
     with open_storage() as s:
-        return [{**p, "document_count": len(apply_settings(s.load_bundles(p["id"]), p))} for p in list_projects(s)]
+        return [{**public(p), "document_count": len(apply_settings(s.load_bundles(p["id"]), p))} for p in list_projects(s)]
 
 
 def snapshot(storage: Storage | None = None, project_id: str = DEFAULT_ID) -> dict[str, Any]:

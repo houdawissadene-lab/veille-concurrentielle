@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import AlertBadge from "@/components/AlertBadge";
 import Card from "@/components/Card";
 import Notice from "@/components/Notice";
+import ReportCard from "@/components/ReportCard";
 import { csvExportUrl, pdfExportUrl } from "@/lib/api";
 import type { AlertLevel } from "@/lib/types";
 import { useFilteredDocs, useVeille } from "@/lib/veille-context";
@@ -139,17 +140,19 @@ export default function RapporterPage() {
         )}
       </Card>
 
+      <ReportCard key={projectId} projectId={projectId} />
+
       <Card>
         <div className="section-head">
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <h2 className="title">Rapport PDF</h2>
+            <h2 className="title">Rapport des tendances</h2>
             <span className="muted">
               Indicateurs, tendances, concurrents, SWOT et alertes ({dataSource === "demo" ? "démo fictive" : "données collectées"},
               seuil {alertThreshold} %).
             </span>
           </div>
           <a href={pdfExportUrl(projectId, project, dataSource, alertThreshold)} className="btn-primary" download>
-            Télécharger le rapport PDF
+            Télécharger les tendances en PDF
           </a>
         </div>
       </Card>

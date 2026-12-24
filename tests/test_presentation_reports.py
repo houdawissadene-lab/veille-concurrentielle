@@ -77,3 +77,32 @@ def test_pdf_prix_en_plusieurs_devises_sans_graphique_de_prix():
                                  "price_stats_by_currency": {cur: {"count": 1, "min": 1, "max": 2, "average": 1.5}}}
     dashboard = {"document_count": 4, "competitors": {"competitors": [profile("A", "MAD"), profile("B", "EUR")]}}
     assert build_pdf("Test", dashboard, []).startswith(b"%PDF")
+
+
+def test_titre_en_arabe_signale_dans_le_pdf():
+    from src.presentation.reports import _latin1
+    assert _latin1("Titre : السيارات الكهربائية بالمغرب - Hespress") == "Titre : [texte en arabe] - Hespress"
+
+
+def test_titre_en_arabe_ecrit_dans_le_pdf():
+    from pypdf import PdfReader
+    from src.presentation.reports import _Report
+    pdf = _Report("Projet")
+    pdf.add_page()
+    pdf.para("- سيارات (Hespress, 23/12/2026) [1]")
+    text = PdfReader(io.BytesIO(bytes(pdf.output()))).pages[0].extract_text()
+    assert "[texte en arabe]" not in text and "?" not in text
+    assert "Hespress, 23/12/2026) [1]" in text
+
+
+def test_pdf_sans_uharfbuzz_garde_les_polices_de_base(monkeypatch):
+    from fpdf.errors import FPDFException
+    from src.presentation.reports import _Report
+
+    def absent(*args, **kwargs):
+        raise FPDFException("uharfbuzz")
+    monkeypatch.setattr(_Report, "set_text_shaping", absent)
+    pdf = _Report("Projet")
+    pdf.add_page()
+    pdf.para("سيارات « test »")
+    assert pdf.clean("سيارات") == "[texte en arabe]" and bytes(pdf.output()).startswith(b"%PDF")

@@ -43,15 +43,11 @@ def integrate_item(
     if not competitor and "competitor" in item.raw_payload.extra:
         competitor = str(item.raw_payload.extra["competitor"])
 
-
     # Identifiant stable : rejouer le même contenu pour le même projet ne crée
     # pas un nouvel enregistrement simplement parce que son ordre a changé.
     identity = f"{item.watch_id}|{content_hash}"
     stable_suffix = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
     record_id = f"{item.watch_id}_{stable_suffix}"
-
-    # identifiant stable : il dépend du contenu, pas de la position dans le fichier
-    record_id = f"{item.watch_id}_{content_hash[:16]}"
 
     return IntegratedRecord(
         record_id=record_id,
